@@ -294,11 +294,13 @@ async function runAllTests() {
     await Promise.all([pAuthA, pAuthB, pAuthB2, pAuthC]);
     assert.ok(true, 'All live WebSocket clients successfully authenticated via production server');
 
-    // Case 1: User A sends DM to User B (Mutual Contacts) -> Client B receives message
+    // Case 1: User A sends DM to User B (Mutual Contacts) -> Client B receives message & Client A gets client_temp_id echo
     const pMsgB = waitForMessage(clientB, (d) => d.type === 'new_message');
-    clientA.send(JSON.stringify({ type: 'chat_message', recipient_id: userB.id, content: 'Hello Bob over production WebSocket!' }));
-    const bReceivedMsg = await pMsgB;
+    const pEchoA = waitForMessage(clientA, (d) => d.type === 'new_message');
+    clientA.send(JSON.stringify({ type: 'chat_message', client_temp_id: 'tmp_test_123', recipient_id: userB.id, content: 'Hello Bob over production WebSocket!' }));
+    const [bReceivedMsg, aEchoMsg] = await Promise.all([pMsgB, pEchoA]);
     assert.strictEqual(bReceivedMsg.content, 'Hello Bob over production WebSocket!');
+    assert.strictEqual(aEchoMsg.client_temp_id, 'tmp_test_123', 'Server must echo client_temp_id back for optimistic UI reconciliation');
 
     // Case 1b: Verify initial status is strictly 'sent'
     const persistedMsg = await db.get('SELECT status FROM messages WHERE id = ?', [bReceivedMsg.id]);
@@ -604,7 +606,7 @@ async function runAllTests() {
     const notFoundRes = await fetch(`http://127.0.0.1:${hmacPort}/nonexistent-route-for-test-404`);
     assert.strictEqual(notFoundRes.status, 404, 'Unmatched web routes must return HTTP 404');
     const notFoundText = await notFoundRes.text();
-    assert.ok(notFoundText.includes('Lost in the Mesh'), 'Unmatched web routes must render custom 404 page');
+    assert.ok(notFoundText.includes('Page Not Found'), 'Unmatched web routes must render custom 404 page');
 
     const apiNotFoundRes = await fetch(`http://127.0.0.1:${hmacPort}/api/nonexistent-endpoint`);
     assert.strictEqual(apiNotFoundRes.status, 404, 'Unmatched API endpoints must return HTTP 404');

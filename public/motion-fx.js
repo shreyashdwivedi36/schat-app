@@ -238,7 +238,7 @@ export const MotionFX = {
     if (!el) return;
     const next = String(nextValue);
     if (el.textContent === next) return;
-    if (reduced) {
+    if (reduced || this.prefersReduced()) {
       el.textContent = next;
       return;
     }
@@ -250,14 +250,96 @@ export const MotionFX = {
       .catch(() => { el.textContent = next; });
   },
 
+  prefersReduced() {
+    return typeof window !== 'undefined'
+      && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  },
+
+  swapIcon(el, nextHtml, { isText = false } = {}) {
+    if (!el) return;
+    const currentVal = isText ? el.textContent : el.innerHTML;
+    if (currentVal === nextHtml) return;
+    const applyNext = () => {
+      if (isText) el.textContent = nextHtml;
+      else el.innerHTML = nextHtml;
+    };
+    if (this.prefersReduced() || typeof el.animate !== 'function') {
+      applyNext();
+      return;
+    }
+    if (el._iconSwapAnim) el._iconSwapAnim.cancel();
+    const outAnim = el.animate(
+      [
+        { opacity: 1, filter: 'blur(0px)', transform: 'scale(1)' },
+        { opacity: 0, filter: 'blur(4px)', transform: 'scale(0.82)' }
+      ],
+      { duration: 95, easing: 'ease-out', fill: 'forwards' }
+    );
+    el._iconSwapAnim = outAnim;
+    outAnim.finished
+      .then(() => {
+        applyNext();
+        const inAnim = el.animate(
+          [
+            { opacity: 0, filter: 'blur(4px)', transform: 'scale(0.82)' },
+            { opacity: 1, filter: 'blur(0px)', transform: 'scale(1)' }
+          ],
+          { duration: 175, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', fill: 'forwards' }
+        );
+        el._iconSwapAnim = inAnim;
+        return inAnim.finished;
+      })
+      .then(() => {
+        if (el._iconSwapAnim) {
+          el._iconSwapAnim.cancel();
+          el._iconSwapAnim = null;
+        }
+        el.style.opacity = '';
+        el.style.filter = '';
+        el.style.transform = '';
+      })
+      .catch(() => {
+        applyNext();
+        el.style.opacity = '';
+        el.style.filter = '';
+        el.style.transform = '';
+      });
+  },
+
+  pulseConfirm(el) {
+    if (!el || this.prefersReduced()) return;
+    el.classList.remove('pulse-confirm-active');
+    void el.offsetWidth;
+    el.classList.add('pulse-confirm-active');
+    clearTimeout(el._pulseConfirmTimer);
+    el._pulseConfirmTimer = setTimeout(() => {
+      el.classList.remove('pulse-confirm-active');
+    }, 520);
+  },
+
+  flipFrom(sourceEl, targetEl, { duration = 340 } = {}) {
+    if (!sourceEl || !targetEl || this.prefersReduced() || typeof targetEl.animate !== 'function') return;
+    const srcRect = sourceEl.getBoundingClientRect();
+    const dstRect = targetEl.getBoundingClientRect();
+    if (!srcRect.width || !srcRect.height || !dstRect.width || !dstRect.height) return;
+
+    const dx = (srcRect.left + srcRect.width / 2) - (dstRect.left + dstRect.width / 2);
+    const dy = (srcRect.top + srcRect.height / 2) - (dstRect.top + dstRect.height / 2);
+    const sx = Math.max(0.15, Math.min(1.5, srcRect.width / dstRect.width));
+    const sy = Math.max(0.15, Math.min(1.5, srcRect.height / dstRect.height));
+
+    targetEl.animate(
+      [
+        { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, opacity: 0.45 },
+        { transform: 'translate(0px, 0px) scale(1, 1)', opacity: 1 }
+      ],
+      { duration, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', fill: 'both' }
+    ).finished.then((anim) => anim.cancel()).catch(() => {});
+  },
+
   boot() {
     if (reduced) document.documentElement.classList.add('reduce-motion');
-
-    this.splitBrand(document.querySelector('.brand-title'));
-    this.spotlight(document.querySelector('.auth-card-container'));
-    this.injectGradualBlur();
-    
-    document.querySelectorAll('.btn-primary, .send-btn, .logo-icon').forEach((el) => this.magnetic(el));
 
     document.querySelectorAll('.btn, .send-btn, .icon-btn, .avatar-opt, .channel-item, .online-user-item, .context-item').forEach((el) => {
       let isScrolling = false;

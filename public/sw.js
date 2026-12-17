@@ -4,7 +4,7 @@
  * Copyright (c) 2026 Shreyash Dwivedi (@shreyashdwivedi36). All Rights Reserved.
  * ============================================================================
  */
-const CACHE_NAME = 'schat-v159-hardened-privacy';
+const CACHE_NAME = 'schat-v165-native-polish';
 
 const PRECACHE_URLS = [
   '/',

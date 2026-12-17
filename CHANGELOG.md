@@ -2,6 +2,32 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v2.1.0] - 2026-12-17
+
+### 🎨 Professional UI System & 2-Column Desktop Workspace
+- **2-Column Desktop Split Layout (`>= 860px`)**: Added a persistent `320px` left conversations rail (pinned Global Channel row, search bar, Direct Messages list, user bar, and quick rail icons for Contacts/Requests, Theme, and Settings) paired with the active thread view, hiding the mobile bottom navigation bar on wide viewports while keeping single-pane navigation on mobile (`< 860px`).
+- **Stepped Neutral Zinc & Paper Palette**: Replaced midnight-blue tints and multi-hue gradients with stepped neutral dark surfaces (`#09090b`, `#111113`, `#141417`, `#18181b`) and crisp light surfaces (`#f4f4f5`, `#ffffff`) using solid single-hue accents (`#2563eb`) and `1px` hairline borders.
+- **Removed Neon Glows & Decorative Loops**: Stripped radial background washes, logo/avatar aura halos, outer neon shadows, text-shimmer gradients, infinite pulsing badges/receipts, particle/shockwave canvas loops, cursor spotlights, and hover icon rotations.
+- **Unified Stroke Iconography**: Standardized navigation, Auth inputs, Home Hub cards, and Settings controls onto `1.75`-stroke SVG icons and fixed malformed eye icon SVG paths in `public/index.html`.
+
+### ⚡ High-Craft UX Transitions & Optimistic Messaging
+- **Optimistic Text Messaging**: Added immediate local message rendering on send paired with WebSocket `client_temp_id` echo reconciliation for sub-400ms perceived latency without duplicate bubbles.
+- **Animated SVG Checkmarks & Confirmation Pulses**: Replaced static Unicode receipt symbols with animated SVG single/double checkmarks (`stroke-dashoffset` draw-in) and added brief confirmation pulses for Copy, Pin, Save Profile, and Read transitions.
+- **View Transitions, Blur Crossfades & Lightbox FLIP**: Added circular `clip-path` theme switching via the View Transitions API, blurred icon crossfades for theme/audio/mute switches, FLIP morphing from source thumbnails/avatars into lightboxes, height-agnostic smooth collapse on message deletion/expiry, CSS scroll edge fade masks, odometer counter updates on badges/reactions, and `44×44px` accessible hit targets on compact controls.
+- **Android & Narrow-Screen Native Ergonomics**: Added `interactive-widget=resizes-content` viewport sizing for Android virtual keyboards, `min-width: 0` composer flex shrinking on `360px` viewports, unified `16px` hairline composer styling, `< 860px` landscape keyboard tucking sync, and touch-visible message option triggers (`@media (hover: none)`).
+
+---
+
+## [v2.0.4] - 2026-10-11
+
+### 🌐 Production Hygiene, Crawler Discovery & Legal Pages
+- **Branded 404 & Catch-All Routing**: Added `public/404.html` and Express catch-all middleware returning HTTP 404 HTML for unmatched web paths and JSON `{ error: 'Endpoint not found' }` for unmatched `/api/*` routes.
+- **Search Engine Discovery**: Added `public/robots.txt` and `public/sitemap.xml`.
+- **Legal & Trust Pages**: Added `/privacy` and `/terms` routes (`public/privacy.html`, `public/terms.html`) linked from the Auth footer, About dialog, and Settings.
+- **Expanded 18-Suite Test Coverage**: Added `Test 18` in `test.js` verifying `robots.txt`, `sitemap.xml`, `/privacy`, `/terms`, and 404 fallback behavior.
+
+---
+
 ## [v2.0.3] - 2026-10-11
 
 ### 🛠️ Infrastructure & Service Health Optimization

@@ -1538,9 +1538,14 @@ wss.on('connection', async (ws, req) => {
           return ws.send(JSON.stringify({ type: 'error', message: 'Failed to send message: Database persistence error.' }));
         }
 
+        const clientTempId = (typeof data.client_temp_id === 'string' && data.client_temp_id.trim())
+          ? data.client_temp_id.trim().slice(0, 64)
+          : null;
+
         const msgPayload = {
           type: 'new_message',
           id: insertedId,
+          ...(clientTempId ? { client_temp_id: clientTempId } : {}),
           user_id: currentUser.id,
           recipient_id: recipientId,
           channel: channel,

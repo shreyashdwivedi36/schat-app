@@ -12,7 +12,7 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
   <title>SChat™ — Real-Time Messaging Platform</title>
   
   <!-- PWA Meta Tags & Manifest -->
@@ -28,7 +28,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   
-  <link rel="stylesheet" href="style.css?v=161">
+  <link rel="stylesheet" href="style.css?v=165">
 
   <!-- SEO & Rich Link Previews -->
   <meta name="description" content="SChat is a blazing-fast, secure real-time messaging PWA featuring ephemeral messages, voice notes, client-side encryption, and multi-device management.">
@@ -100,7 +100,7 @@
         <div class="logo-icon">
           <img src="logo.png" alt="SChat Logo" class="brand-logo-img" />
         </div>
-        <h1 class="brand-title text-shimmer">SChat™<span class="dot">.</span></h1>
+        <h1 class="brand-title">SChat™<span class="dot">.</span></h1>
         <p class="brand-subtitle">Real-Time Messaging Platform</p>
       </div>
 
@@ -116,7 +116,7 @@
           <div class="input-group">
             <label for="loginUsername">Username or Email</label>
             <div class="input-wrapper">
-              <span class="input-icon" aria-hidden="true">👤</span>
+              <span class="input-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg></span>
               <input type="text" id="loginUsername" placeholder="e.g. shreyash" required autocomplete="username">
             </div>
           </div>
@@ -124,10 +124,10 @@
           <div class="input-group">
             <label for="loginPassword">Password</label>
             <div class="input-wrapper">
-              <span class="input-icon" aria-hidden="true">🔒</span>
+              <span class="input-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></span>
               <input type="password" id="loginPassword" placeholder="••••••••" required autocomplete="current-password">
               <button type="button" class="toggle-pwd-btn" aria-label="Toggle password visibility" onclick="togglePasswordVisibility('loginPassword', this)">
-                <svg class="pwd-eye-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                <svg class="pwd-eye-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
               </button>
             </div>
           </div>
@@ -153,7 +153,7 @@
           <div class="input-group">
             <label for="regUsername">Username</label>
             <div class="input-wrapper">
-              <span class="input-icon" aria-hidden="true">👤</span>
+              <span class="input-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg></span>
               <input type="text" id="regUsername" placeholder="e.g. shreyash" required autocomplete="username">
             </div>
           </div>
@@ -161,7 +161,7 @@
           <div class="input-group">
             <label for="regEmail">Email Address</label>
             <div class="input-wrapper">
-              <span class="input-icon" aria-hidden="true">✉️</span>
+              <span class="input-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg></span>
               <input type="email" id="regEmail" placeholder="e.g. shreyash@example.com" required autocomplete="email">
             </div>
           </div>
@@ -169,10 +169,10 @@
           <div class="input-group">
             <label for="regPassword">Password</label>
             <div class="input-wrapper">
-              <span class="input-icon" aria-hidden="true">🔒</span>
+              <span class="input-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></span>
               <input type="password" id="regPassword" placeholder="Minimum 6 characters" required autocomplete="new-password">
               <button type="button" class="toggle-pwd-btn" aria-label="Toggle password visibility" onclick="togglePasswordVisibility('regPassword', this)">
-                <svg class="pwd-eye-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                <svg class="pwd-eye-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
               </button>
             </div>
           </div>
@@ -297,48 +297,48 @@
                 <img src="logo.png" alt="SChat Logo" class="brand-logo-img-lg" />
               </div>
             </div>
-            <h1 id="welcomeGreeting" class="mature-greeting text-shimmer">Welcome to SChat™</h1>
-            <p id="welcomeSubtext" class="mature-subtext">Real-time messaging platform with ultra-low latency & privacy</p>
+            <h1 id="welcomeGreeting" class="mature-greeting">Welcome to SChat™</h1>
+            <p id="welcomeSubtext" class="mature-subtext">Fast, private real-time messaging across devices</p>
             
             <div class="home-hub-presence-pill">
               <span class="pulse-dot"></span>
-              <span class="presence-text">Connected to Live Mesh • E2E Privacy Guard</span>
+              <span class="presence-text">Connected • Encrypted Messaging</span>
             </div>
           </div>
 
           <!-- Quick Jump Conversations -->
           <div class="home-hub-quick-contacts" id="homeHubQuickContactsSection" style="display: none;">
-            <h4 class="quick-contacts-title">⚡ Quick Jump Conversations</h4>
+            <h4 class="quick-contacts-title">Quick Jump</h4>
             <div class="quick-contacts-row" id="homeHubQuickContactsRow"></div>
           </div>
 
           <!-- Quick Hub Action Cards -->
           <div class="home-hub-actions-row">
             <button type="button" class="hub-action-card" id="hubStartChatBtn">
-              <span class="hub-action-icon">💬</span>
+              <span class="hub-action-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg></span>
               <div class="hub-action-info">
                 <h4>Open Conversations</h4>
-                <p>Chat with friends or search contacts</p>
+                <p>Direct messages and contacts</p>
               </div>
               <span class="hub-action-chevron" aria-hidden="true">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
               </span>
             </button>
             <button type="button" class="hub-action-card" id="hubOpenGlobalBtn">
-              <span class="hub-action-icon">🌐</span>
+              <span class="hub-action-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg></span>
               <div class="hub-action-info">
                 <h4>Global Channel</h4>
-                <p>Public real-time worldwide room</p>
+                <p>Public real-time room</p>
               </div>
               <span class="hub-action-chevron" aria-hidden="true">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
               </span>
             </button>
           </div>
         </div>
       </section>
 
-      <!-- 2. CONVERSATIONS SCREEN (Full-Canvas, NO Sidebar!) -->
+      <!-- 2. CONVERSATIONS SCREEN (Left Split Rail on Desktop / Full-Canvas on Mobile) -->
       <section id="viewChats" class="app-view" role="region" aria-label="Conversations">
         <div class="view-panel chats-panel">
           <div class="chats-view-header">
@@ -347,36 +347,62 @@
                 <div class="logo-icon-sm">
                   <img src="logo.png" alt="SChat Logo" class="brand-logo-img-sm" />
                 </div>
-                <h2>Conversations</h2>
+                <h2>Messages</h2>
               </div>
-              <span id="onlineCountBadge" class="tab-badge">0</span>
-            </div>
-
-            <!-- Current User Mini Profile Bar -->
-            <div class="current-user-card" id="myProfileCard" title="Click to view Settings">
-              <div class="user-avatar-wrapper">
-                <span id="myAvatar" class="avatar-badge">⚡</span>
-                <span class="status-indicator online"></span>
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <span id="onlineCountBadge" class="tab-badge">0</span>
+                <div class="desktop-rail-actions">
+                  <button type="button" id="desktopRequestsBtn" class="icon-btn" title="Contacts & Requests" aria-label="Contacts and requests">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="8.5" cy="7" r="4"></circle><line x1="20" y1="8" x2="20" y2="14"></line><line x1="23" y1="11" x2="17" y2="11"></line></svg>
+                    <span id="desktopRequestsBadge" class="rail-badge-dot" style="display: none;">0</span>
+                  </button>
+                  <button type="button" id="desktopThemeBtn" class="icon-btn" title="Toggle Theme" aria-label="Toggle theme">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+                  </button>
+                  <button type="button" id="desktopSettingsBtn" class="icon-btn" title="Settings" aria-label="Settings">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                  </button>
+                </div>
               </div>
-              <div class="user-info">
-                <h3 id="myUsername">Username</h3>
-                <span id="myBio" class="status-label">Online</span>
-              </div>
-              <span class="profile-settings-hint" aria-hidden="true">⚙️</span>
             </div>
           </div>
 
           <!-- Search Bar -->
           <div class="sidebar-search">
-            <span class="search-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg></span>
-            <input type="text" id="filterInput" placeholder="Search conversations (Ctrl + K)..." aria-label="Search users or messages">
+            <span class="search-icon" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg></span>
+            <input type="text" id="filterInput" placeholder="Search conversations..." aria-label="Search users or messages">
           </div>
+
+          <!-- Desktop Pinned Global Channel Row -->
+          <button type="button" id="desktopGlobalChannelRow" class="desktop-rail-channel">
+            <span class="desktop-rail-channel-icon" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+            </span>
+            <span>Global Channel</span>
+          </button>
+
+          <div class="desktop-rail-divider">Direct Messages</div>
 
           <!-- Contacts List -->
           <div class="chats-list-wrap">
             <ul id="onlineUsersList" class="online-users-list">
               <!-- User items injected dynamically -->
             </ul>
+          </div>
+
+          <!-- Current User Profile Bar -->
+          <div class="current-user-card" id="myProfileCard" title="Click to view Settings">
+            <div class="user-avatar-wrapper">
+              <span id="myAvatar" class="avatar-badge">⚡</span>
+              <span class="status-indicator online"></span>
+            </div>
+            <div class="user-info">
+              <h3 id="myUsername">Username</h3>
+              <span id="myBio" class="status-label">Online</span>
+            </div>
+            <span class="profile-settings-hint" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+            </span>
           </div>
         </div>
       </section>
@@ -457,7 +483,7 @@
             <!-- Feature Controls Bar (Blur & Timer) -->
             <div class="input-controls-bar">
               <button type="button" id="privacyBlurBtn" class="control-toggle-btn" title="Toggle Privacy Blur on next message">
-                <span class="control-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg></span> <span class="control-text">Blur Off</span>
+                <span class="control-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg></span> <span class="control-text">Blur Off</span>
               </button>
 
               <div class="control-select-wrapper">
@@ -557,8 +583,8 @@
       <section id="viewRequests" class="app-view" role="region" aria-label="Contacts and Requests">
         <div class="view-panel requests-panel">
           <div class="view-panel-header">
-            <h2 class="view-title">🤝 Contacts & Requests</h2>
-            <p class="view-subtitle">Search users by username to send chat requests, and manage incoming requests.</p>
+            <h2 class="view-title">Contacts &amp; Requests</h2>
+            <p class="view-subtitle">Search users by username to send chat requests and manage incoming requests.</p>
           </div>
 
           <!-- Add Contact Section -->
@@ -603,9 +629,9 @@
 
           <!-- Segmented Tab Navigation -->
           <div class="settings-tab-bar">
-            <button type="button" class="settings-tab-btn active" data-tab="general"><span>👤 Profile</span></button>
-            <button type="button" class="settings-tab-btn" data-tab="security"><span>🔒 Security</span></button>
-            <button type="button" class="settings-tab-btn" data-tab="sessions"><span>💻 Devices</span></button>
+            <button type="button" class="settings-tab-btn active" data-tab="general"><span>Profile</span></button>
+            <button type="button" class="settings-tab-btn" data-tab="security"><span>Security</span></button>
+            <button type="button" class="settings-tab-btn" data-tab="sessions"><span>Devices</span></button>
           </div>
 
           <!-- General Profile Tab -->
@@ -659,28 +685,28 @@
               <!-- Quick Preferences -->
               <div class="settings-options-list">
                 <div class="settings-option-item" id="settingsThemeToggle">
-                  <span class="option-label">🌓 Theme Mode</span>
+                  <span class="option-label"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg> Theme Mode</span>
                   <span class="option-value" id="settingsThemeLabel">Toggle Dark/Light</span>
                 </div>
                 <div class="settings-option-item" id="settingsSoundToggle">
-                  <span class="option-label">🔔 Sound Synthesis</span>
+                  <span class="option-label"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg> Sound Effects</span>
                   <span class="option-value" id="settingsSoundLabel">Toggle Audio</span>
                 </div>
                 <div class="settings-option-item" id="settingsLangBtn">
-                  <span class="option-label">🌐 Translation Target</span>
+                  <span class="option-label"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg> Translation Target</span>
                   <span class="option-value" id="settingsLangLabel">Change Language</span>
                 </div>
                 <div class="settings-option-item" id="settingsAboutBtn">
-                  <span class="option-label">ℹ️ About SChat™</span>
-                  <span class="option-value">Credits & Version</span>
+                  <span class="option-label"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg> About SChat™</span>
+                  <span class="option-value">Credits &amp; Version</span>
                 </div>
                 <a href="/privacy" target="_blank" rel="noopener" class="settings-option-item" style="text-decoration: none; color: inherit; display: flex; align-items: center; justify-content: space-between;">
-                  <span class="option-label">🔒 Privacy Policy</span>
-                  <span class="option-value">Data & E2EE ↗</span>
+                  <span class="option-label"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg> Privacy Policy</span>
+                  <span class="option-value">Data &amp; E2EE ↗</span>
                 </a>
                 <a href="/terms" target="_blank" rel="noopener" class="settings-option-item" style="text-decoration: none; color: inherit; display: flex; align-items: center; justify-content: space-between;">
-                  <span class="option-label">📜 Terms of Service</span>
-                  <span class="option-value">Usage & Rules ↗</span>
+                  <span class="option-label"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg> Terms of Service</span>
+                  <span class="option-value">Usage &amp; Rules ↗</span>
                 </a>
               </div>
 
@@ -700,7 +726,7 @@
                 <div class="input-wrapper password-wrapper">
                   <input type="password" id="changeCurrentPwd" placeholder="••••••••" required autocomplete="current-password">
                   <button type="button" class="toggle-pwd-btn" aria-label="Toggle password visibility" onclick="togglePasswordVisibility('changeCurrentPwd', this)">
-                    <svg class="pwd-eye-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                    <svg class="pwd-eye-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
                   </button>
                 </div>
               </div>
@@ -709,7 +735,7 @@
                 <div class="input-wrapper password-wrapper">
                   <input type="password" id="changeNewPwd" placeholder="Minimum 6 characters" minLength="6" required autocomplete="new-password">
                   <button type="button" class="toggle-pwd-btn" aria-label="Toggle password visibility" onclick="togglePasswordVisibility('changeNewPwd', this)">
-                    <svg class="pwd-eye-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                    <svg class="pwd-eye-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
                   </button>
                 </div>
                 <span class="input-hint">Use at least 6 characters with letters and numbers.</span>
@@ -1196,7 +1222,7 @@
     </div>
   </div>
 
-  <script src="/app.js?v=161" type="module"></script>
+  <script src="/app.js?v=165" type="module"></script>
   <script>
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('sw.js');
