@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
-- Switch themes with a curved diagonal wipe that reverses direction in light mode. Reduced motion skips the wipe.
+- Start each theme wipe at the tap or button. Dark mode sweeps down-left and light mode sweeps up-right.
 
 ## [v2.1.1] - 2026-12-17
 

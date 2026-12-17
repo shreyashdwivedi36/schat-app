@@ -1552,7 +1552,7 @@ const startSChat = () => {
     });
   }
 
-  // Theme Switcher (with Circular Clip-Path Wipe & Blurred Icon Crossfade)
+  // Theme Switcher (with Flowing Theme Wipe & Blurred Icon Crossfade)
   const updateThemeUI = (animateIcon = false) => {
     document.documentElement.setAttribute('data-theme', currentTheme);
     localStorage.setItem('schat_theme', currentTheme);
@@ -1576,52 +1576,81 @@ const startSChat = () => {
     }
   };
 
-  // Matching polygon vertices let the browser animate a curved edge in
-  // viewport percentages without a per-frame JavaScript loop.
-  const themeMask = (dark, offset) => {
-    const edge = Array.from({ length: 25 }, (_, i) => {
-      const t = i / 24;
-      const bow = 44 * t * (1 - t);
-      return `${offset + 100 * t + (dark ? -bow : bow)}% ${100 * t}%`;
-    });
-    const side = dark ? 100 : 0;
-    return `polygon(${side}% 0%, ${edge.join(', ')}, ${side}% 100%)`;
-  };
-
-  let activeWipe;
-  const toggleTheme = () => {
+  const toggleTheme = (e) => {
     const nextTheme = currentTheme === 'dark' ? 'light' : 'dark';
-    const reduced = MotionFX.prefersReduced();
-    if (reduced || typeof document.startViewTransition !== 'function') {
+    const canWipe = typeof document.startViewTransition === 'function'
+      && (!window.MotionFX || !MotionFX.prefersReduced())
+      && e && (typeof e.clientX === 'number' || e.currentTarget);
+
+    if (!canWipe) {
       currentTheme = nextTheme;
-      updateThemeUI(!reduced);
+      updateThemeUI(true);
       return;
     }
 
-    const dark = nextTheme === 'dark';
-    const start = dark ? 100 : -100;
-    const root = document.documentElement;
-    root.dataset.themeWipe = nextTheme;
+    let x = e.clientX;
+    let y = e.clientY;
+    if ((!x && !y) && e.currentTarget) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      x = rect.left + rect.width / 2;
+      y = rect.top + rect.height / 2;
+    }
+
+    // Unfold a short brush stroke at the pointer before sweeping the screen.
+    // The tangent runs down-right. Only the destination theme sets the normal.
+    const w = window.innerWidth, h = window.innerHeight;
+    const direction = nextTheme === 'dark' ? 1 : -1;
+    // In normalized diagonal coordinates the viewport spans [0,1] along
+    // the stroke and [-0.5,0.5] across it, regardless of aspect ratio.
+    const u = (x / w + y / h) / 2;
+    const v = (y / h - x / w) / 2;
+    const phase = Math.random() * Math.PI * 2;
+    const wave = ([offset, spread, lead, trail, curl]) => {
+      const front = [], back = [];
+      const point = (along, across) =>
+        `${x + w * (along - across)}px ${y + h * (along + across)}px`;
+      for (let i = -32; i <= 32; i++) {
+        const t = i / 32;
+        const along = t * spread * (t < 0 ? u + 0.2 : 1.2 - u);
+        const bend = curl * (0.055 * Math.sin(7 * along + phase + offset)
+          + 0.024 * Math.sin(13 * along - phase));
+        const taper = 1 - (1 - spread) * t ** 6;
+        front.push(point(along, taper * ((direction * 0.62 - v) * lead + bend)));
+        back.push(point(along, taper * ((-direction * 0.62 - v) * trail + bend)));
+      }
+      return { offset, clipPath: 'polygon(' + front.concat(back.reverse()).join(', ') + ')' };
+    };
+
+    document.documentElement.dataset.themeWipe = nextTheme;
     const transition = document.startViewTransition(() => {
       currentTheme = nextTheme;
       updateThemeUI(false);
     });
-    activeWipe = transition;
-    transition.ready.then(() => {
-      root.animate({
-        clipPath: [themeMask(dark, start), themeMask(dark, -start)]
-      }, {
-        duration: 500,
-        easing: 'cubic-bezier(0.3, 0, 0.2, 1)',
-        pseudoElement: '::view-transition-new(root)'
+
+    transition.ready
+      .then(() => {
+        document.documentElement.animate(
+          [
+            // time, lateral spread, leading edge, trailing fill, curvature
+            [0,    0,    0,    0,    0],
+            [0.16, 0.05, 0.045, 0.012, 0.015],
+            [0.42, 1,    0.27, 1,    0.95],
+            [0.70, 1,    0.68, 1,    1],
+            [1,    1,    1,    1,    0]
+          ].map(wave),
+          {
+            duration: 550,
+            easing: 'cubic-bezier(0.32, 0.12, 0.28, 1)',
+            pseudoElement: '::view-transition-new(root)'
+          }
+        );
+      })
+      .catch(() => {})
+      .finally(() => {
+        transition.finished.finally(() => {
+          delete document.documentElement.dataset.themeWipe;
+        });
       });
-    }).catch(() => {}); // A newer transition can interrupt this one.
-    transition.finished.finally(() => {
-      if (activeWipe === transition) {
-        delete root.dataset.themeWipe;
-        activeWipe = null;
-      }
-    });
   };
 
   updateThemeUI(false);
