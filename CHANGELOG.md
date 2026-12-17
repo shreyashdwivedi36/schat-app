@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+- Switch themes with a curved diagonal wipe that reverses direction in light mode. Reduced motion skips the wipe.
+
 ## [v2.1.1] - 2026-12-17
 
 - Keep attachments tied to their original conversation and retry unacknowledged sends on reconnect.

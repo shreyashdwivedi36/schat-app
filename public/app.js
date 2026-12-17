@@ -1576,62 +1576,52 @@ const startSChat = () => {
     }
   };
 
-  const toggleTheme = (e) => {
-    const nextTheme = currentTheme === 'dark' ? 'light' : 'dark';
-    const canWipe = typeof document.startViewTransition === 'function'
-      && (!window.MotionFX || !MotionFX.prefersReduced())
-      && e && (typeof e.clientX === 'number' || e.currentTarget);
+  // Matching polygon vertices let the browser animate a curved edge in
+  // viewport percentages without a per-frame JavaScript loop.
+  const themeMask = (dark, offset) => {
+    const edge = Array.from({ length: 25 }, (_, i) => {
+      const t = i / 24;
+      const bow = 44 * t * (1 - t);
+      return `${offset + 100 * t + (dark ? -bow : bow)}% ${100 * t}%`;
+    });
+    const side = dark ? 100 : 0;
+    return `polygon(${side}% 0%, ${edge.join(', ')}, ${side}% 100%)`;
+  };
 
-    if (!canWipe) {
+  let activeWipe;
+  const toggleTheme = () => {
+    const nextTheme = currentTheme === 'dark' ? 'light' : 'dark';
+    const reduced = MotionFX.prefersReduced();
+    if (reduced || typeof document.startViewTransition !== 'function') {
       currentTheme = nextTheme;
-      updateThemeUI(true);
+      updateThemeUI(!reduced);
       return;
     }
 
-    let x = window.innerWidth / 2;
-    let y = window.innerHeight / 2;
-    if (typeof e.clientX === 'number' && (e.clientX !== 0 || e.clientY !== 0)) {
-      x = e.clientX;
-      y = e.clientY;
-    } else if (e.currentTarget && typeof e.currentTarget.getBoundingClientRect === 'function') {
-      const rect = e.currentTarget.getBoundingClientRect();
-      x = rect.left + rect.width / 2;
-      y = rect.top + rect.height / 2;
-    }
-
-    const endRadius = Math.hypot(
-      Math.max(x, window.innerWidth - x),
-      Math.max(y, window.innerHeight - y)
-    );
-
-    document.documentElement.dataset.themeWipe = nextTheme;
+    const dark = nextTheme === 'dark';
+    const start = dark ? 100 : -100;
+    const root = document.documentElement;
+    root.dataset.themeWipe = nextTheme;
     const transition = document.startViewTransition(() => {
       currentTheme = nextTheme;
       updateThemeUI(false);
     });
-
-    transition.ready
-      .then(() => {
-        document.documentElement.animate(
-          {
-            clipPath: [
-              `circle(0px at ${x}px ${y}px)`,
-              `circle(${endRadius}px at ${x}px ${y}px)`
-            ]
-          },
-          {
-            duration: 420,
-            easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
-            pseudoElement: '::view-transition-new(root)'
-          }
-        );
-      })
-      .catch(() => {})
-      .finally(() => {
-        transition.finished.finally(() => {
-          delete document.documentElement.dataset.themeWipe;
-        });
+    activeWipe = transition;
+    transition.ready.then(() => {
+      root.animate({
+        clipPath: [themeMask(dark, start), themeMask(dark, -start)]
+      }, {
+        duration: 500,
+        easing: 'cubic-bezier(0.3, 0, 0.2, 1)',
+        pseudoElement: '::view-transition-new(root)'
       });
+    }).catch(() => {}); // A newer transition can interrupt this one.
+    transition.finished.finally(() => {
+      if (activeWipe === transition) {
+        delete root.dataset.themeWipe;
+        activeWipe = null;
+      }
+    });
   };
 
   updateThemeUI(false);

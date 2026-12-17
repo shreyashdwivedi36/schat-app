@@ -4,14 +4,14 @@
  * Copyright (c) 2026 Shreyash Dwivedi (@shreyashdwivedi36). All Rights Reserved.
  * ============================================================================
  */
-const CACHE_NAME = 'schat-v166-stability';
+const CACHE_NAME = 'schat-v167-diagonal-wipe';
 
 const PRECACHE_URLS = [
   '/',
   '/index.html',
   '/offline.html',
-  '/app.js?v=166',
-  '/style.css?v=166',
+  '/app.js?v=167',
+  '/style.css?v=167',
   '/motion-fx.js',
   '/logo.png',
   '/maskable-logo.png',
