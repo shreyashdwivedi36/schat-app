@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Offline | SChat</title>
+<style>
+  :root { color-scheme: light dark; font: 16px/1.5 system-ui; }
+  body { margin: 0; display: grid; min-height: 100dvh; place-items: center; text-align: center; }
+  main { max-width: 22rem; padding: 24px; }
+  h1 { font-size: 1.5rem; }
+  button { padding: 12px 24px; border: 0; border-radius: 12px; background: #2563eb; color: white; font: inherit; cursor: pointer; }
+</style>
+<main>
+  <img src="/logo.png" width="56" alt="SChat">
+  <h1>You're offline</h1>
+  <p>Your conversations will open when you reconnect.</p>
+  <button onclick="location.reload()">Try again</button>
+</main>
+<script>addEventListener('online', () => location.reload())</script>
+</html>

@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v2.1.1] - 2026-12-17
+
+- Keep attachments tied to their original conversation and retry unacknowledged sends on reconnect.
+- Revoke the current session on sign-out and limit public profile fields.
+- Correct timer cleanup, search visibility and private expiry notifications. Preserve removed contacts across restarts.
+- Clarify message storage and translation, refresh cached assets and provide an offline retry page.
+
 ## [v2.1.0] - 2026-12-17
 
 ### 🎨 Professional UI System & 2-Column Desktop Workspace

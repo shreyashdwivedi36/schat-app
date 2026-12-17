@@ -4,13 +4,14 @@
  * Copyright (c) 2026 Shreyash Dwivedi (@shreyashdwivedi36). All Rights Reserved.
  * ============================================================================
  */
-const CACHE_NAME = 'schat-v165-native-polish';
+const CACHE_NAME = 'schat-v166-stability';
 
 const PRECACHE_URLS = [
   '/',
   '/index.html',
-  '/app.js',
-  '/style.css',
+  '/offline.html',
+  '/app.js?v=166',
+  '/style.css?v=166',
   '/motion-fx.js',
   '/logo.png',
   '/maskable-logo.png',
@@ -43,13 +44,13 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET' || event.request.url.includes('/api/') || event.request.url.includes('ws')) {
-    return;
-  }
-  
-  event.respondWith(
-    fetch(event.request, { cache: 'no-cache' }).catch(() => caches.match(event.request))
-  );
+  const request = event.request;
+  const url = new URL(request.url);
+  if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+  event.respondWith(fetch(request, { cache: 'no-cache' }).catch(async () => {
+    if (request.mode === 'navigate') return caches.match('/offline.html');
+    return await caches.match(request) || Response.error();
+  }));
 });
 
 // PURE ZERO-NETWORK HIGH-PRIORITY PUSH LISTENER

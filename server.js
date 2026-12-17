@@ -410,7 +410,7 @@ app.get('/api/media/check/:hash', authMiddleware, async (req, res) => {
     if (result && result.url) {
       return res.json({ url: result.url });
     }
-    return res.status(404).json({ error: 'Not found' });
+    return res.json({ url: null });
   } catch (err) {
     res.status(500).json({ error: 'Server error' });
   }
@@ -539,13 +539,13 @@ app.get('/api/messages', authMiddleware, async (req, res) => {
 
     if (recipientId) {
       const messages = await db.all(
-        'SELECT id, user_id, recipient_id, channel, username, avatar, content, is_blurred, is_edited, is_pinned, reactions, expires_at, status, reply_to_id, reply_to_user, reply_to_text, created_at FROM messages WHERE ((user_id = ? AND recipient_id = ?) OR (user_id = ? AND recipient_id = ?)) AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP) ORDER BY id DESC LIMIT 100',
+        `SELECT id, user_id, recipient_id, channel, username, avatar, content, is_blurred, is_edited, is_pinned, reactions, expires_at, status, reply_to_id, reply_to_user, reply_to_text, created_at FROM messages WHERE ((user_id = ? AND recipient_id = ?) OR (user_id = ? AND recipient_id = ?)) AND (expires_at IS NULL OR expires_at > ${db.expiryClock}) ORDER BY id DESC LIMIT 100`,
         [req.user.id, recipientId, recipientId, req.user.id]
       );
       return res.json({ messages: (messages || []).reverse() });
     } else {
       const messages = await db.all(
-        'SELECT id, user_id, recipient_id, channel, username, avatar, content, is_blurred, is_edited, is_pinned, reactions, expires_at, status, reply_to_id, reply_to_user, reply_to_text, created_at FROM messages WHERE recipient_id IS NULL AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP) ORDER BY id DESC LIMIT 100'
+        `SELECT id, user_id, recipient_id, channel, username, avatar, content, is_blurred, is_edited, is_pinned, reactions, expires_at, status, reply_to_id, reply_to_user, reply_to_text, created_at FROM messages WHERE recipient_id IS NULL AND (expires_at IS NULL OR expires_at > ${db.expiryClock}) ORDER BY id DESC LIMIT 100`
       );
       return res.json({ messages: (messages || []).reverse() });
     }
@@ -724,7 +724,7 @@ app.get('/api/messages/search', authMiddleware, async (req, res) => {
     if (!query) return res.json({ messages: [] });
 
     const messages = await db.all(
-      'SELECT id, user_id, recipient_id, username, avatar, content, is_blurred, is_edited, is_pinned, created_at FROM messages WHERE content LIKE ? AND (recipient_id IS NULL OR user_id = ? OR recipient_id = ?) ORDER BY id DESC LIMIT 30',
+      `SELECT id, user_id, recipient_id, username, avatar, content, is_blurred, is_edited, is_pinned, created_at FROM messages WHERE (expires_at IS NULL OR expires_at > ${db.expiryClock}) AND content LIKE ? AND (recipient_id IS NULL OR user_id = ? OR recipient_id = ?) ORDER BY id DESC LIMIT 30`,
       [`%${query}%`, req.user.id, req.user.id]
     );
     res.json({ messages });
@@ -853,24 +853,6 @@ app.delete('/api/messages/:id', authMiddleware, async (req, res) => {
 
 
 
-// Auto-seed past chat history into contacts table
-(async () => {
-  try {
-    const pastConversations = await db.all('SELECT DISTINCT user_id, recipient_id FROM messages WHERE recipient_id IS NOT NULL');
-    for (const conv of (pastConversations || [])) {
-      const u1 = Math.min(Number(conv.user_id), Number(conv.recipient_id));
-      const u2 = Math.max(Number(conv.user_id), Number(conv.recipient_id));
-      if (u1 && u2 && u1 !== u2) {
-        const existing = await db.get('SELECT id FROM contacts WHERE (requester_id = ? AND recipient_id = ?) OR (requester_id = ? AND recipient_id = ?)', [u1, u2, u2, u1]);
-        if (!existing) {
-          await db.run('INSERT INTO contacts (requester_id, recipient_id, status) VALUES (?, ?, ?)', [u1, u2, 'accepted']);
-        }
-      }
-    }
-  } catch (e) {}
-})();
-
-
 // ==========================================
 // UNIVERSAL MULTI-DEVICE SESSION TRACKER
 // ==========================================
@@ -886,10 +868,7 @@ async function upsertUserSession(userId, sessionId, userAgentHeader, ipAddress) 
     if (existing) {
       await db.run('UPDATE user_sessions SET last_active = ?, ip_address = ?, device = ?, browser = ? WHERE id = ?', [new Date().toISOString(), ip, userAgentInfo.device, userAgentInfo.browser, existing.id]);
     } else {
-      await db.run(
-        'INSERT INTO user_sessions (session_id, user_id, device, browser, ip_address, last_active) VALUES (?, ?, ?, ?, ?, ?)',
-        [sessId, userId, userAgentInfo.device, userAgentInfo.browser, ip, new Date().toISOString()]
-      );
+      return null; // A heartbeat must never recreate a revoked session.
     }
     return sessId;
   } catch (e) {
@@ -946,6 +925,26 @@ app.get('/api/sessions', authMiddleware, async (req, res) => {
   }
 });
 
+app.post('/api/logout', authMiddleware, async (req, res) => {
+  const { id, sessionId } = req.user;
+  try {
+    await db.run('DELETE FROM user_sessions WHERE session_id = ? AND user_id = ?', [sessionId, id]);
+    for (const [socket, user] of clients) {
+      if (user.id === id && user.sessionId === sessionId) {
+        clients.delete(socket);
+        socket.close(4401, 'Signed out');
+      }
+    }
+    if (req.body?.endpoint) {
+      await db.run('DELETE FROM device_tokens WHERE endpoint = ? AND user_id = ?', [req.body.endpoint, id])
+        .catch(() => console.warn('Unable to unregister push endpoint on logout.'));
+    }
+    res.sendStatus(204);
+  } catch {
+    res.status(500).json({ error: 'Unable to revoke session.' });
+  }
+});
+
 app.delete('/api/sessions/:sessionId', authMiddleware, async (req, res) => {
   const { sessionId } = req.params;
   if (!sessionId) return res.status(400).json({ error: 'Session ID required.' });
@@ -999,7 +998,7 @@ app.delete('/api/sessions', authMiddleware, async (req, res) => {
 
 app.get('/api/contacts', authMiddleware, async (req, res) => {
   try {
-    const allUsers = await db.all('SELECT id, username, email, avatar, bio, is_banned FROM users WHERE id != ?', [req.user.id]);
+    const allUsers = await db.all('SELECT id, username, avatar, bio, is_banned FROM users WHERE id != ?', [req.user.id]);
     const userMap = {};
     (allUsers || []).forEach(u => { userMap[u.id] = u; });
 
@@ -1354,21 +1353,26 @@ function getOnlineUsersList() {
   return Array.from(uniqueUsers.values());
 }
 
-// Background cleanup timer for self-destructing messages (Active only when clients are connected)
+// Cleanup runs even when the last client disconnects.
+let cleaning = false;
 setInterval(async () => {
-  if (!clients || clients.size === 0) return;
+  if (cleaning) return;
+  cleaning = true;
   try {
-    const expired = await db.all('SELECT id FROM messages WHERE expires_at IS NOT NULL AND expires_at <= CURRENT_TIMESTAMP');
-    if (expired && expired.length > 0) {
-      for (const m of expired) {
-        await db.run('DELETE FROM messages WHERE id = ?', [m.id]);
-        broadcast({
-          type: 'delete_message',
-          messageId: m.id
-        });
-      }
+    const expired = await db.all(`SELECT id, user_id, recipient_id FROM messages WHERE expires_at IS NOT NULL AND expires_at <= ${db.expiryClock}`);
+    for (const m of expired) {
+      await db.run('DELETE FROM messages WHERE id = ?', [m.id]);
+      const event = { type: 'delete_message', messageId: m.id };
+      if (m.recipient_id) {
+        sendToUser(m.user_id, event);
+        sendToUser(m.recipient_id, event);
+      } else broadcast(event);
     }
-  } catch (e) {}
+  } catch (err) {
+    console.error('Message expiry failed:', err.message);
+  } finally {
+    cleaning = false;
+  }
 }, 4000);
 
 wss.on('connection', async (ws, req) => {
@@ -1458,6 +1462,10 @@ wss.on('connection', async (ws, req) => {
     }
 
       if (data.type === 'chat_message') {
+        const clientTempId = typeof data.client_temp_id === 'string' && /^[\w-]{1,64}$/.test(data.client_temp_id)
+          ? data.client_temp_id : null;
+        const rejectMessage = (message, type = 'error') =>
+          ws.send(JSON.stringify({ type, message, client_temp_id: clientTempId }));
         // Enforce per-connection message rate limit (max 45 messages / min)
         const now = Date.now();
         if (now > msgRate.resetAt) {
@@ -1466,16 +1474,19 @@ wss.on('connection', async (ws, req) => {
         } else {
           msgRate.count += 1;
           if (msgRate.count > 45) {
-            return ws.send(JSON.stringify({
-              type: 'rate_limit_exceeded',
-              message: 'Rate limit exceeded: Please slow down message sending.'
-            }));
+            return rejectMessage('Please slow down message sending.', 'rate_limit_exceeded');
           }
         }
         const content = sanitizeString(data.content, 2000);
-        if (!content) return;
+        if (!content) return rejectMessage('Message is empty.');
+        if (data.recipient_id != null && (!Number.isSafeInteger(Number(data.recipient_id)) || Number(data.recipient_id) <= 0)) {
+          return rejectMessage('Invalid recipient.');
+        }
+        if (!data.recipient_id && /^\[(IMAGE|FILE|AUDIO)\]/.test(content)) {
+          return rejectMessage('Attachments require a direct conversation.');
+        }
 
-        const recipientId = (data.recipient_id && !isNaN(data.recipient_id)) ? parseInt(data.recipient_id, 10) : null;
+        const recipientId = data.recipient_id == null ? null : Number(data.recipient_id);
 
         // Server-Side Authorization for Direct Messages
         if (recipientId && recipientId !== currentUser.id && db) {
@@ -1485,7 +1496,7 @@ wss.on('connection', async (ws, req) => {
             [currentUser.id, recipientId, recipientId, currentUser.id]
           );
           if (isBlocked) {
-            return ws.send(JSON.stringify({ type: 'error', message: 'Unable to send message. User interaction is blocked.' }));
+            return rejectMessage('Unable to send message. User interaction is blocked.');
           }
 
           // 2. Verify mutual contact authorization (accepted status)
@@ -1494,7 +1505,7 @@ wss.on('connection', async (ws, req) => {
             ['accepted', currentUser.id, recipientId, recipientId, currentUser.id]
           );
           if (!isContact) {
-            return ws.send(JSON.stringify({ type: 'error', message: 'Direct messages require mutual contact authorization.' }));
+            return rejectMessage('Direct messages require mutual contact authorization.');
           }
         }
 
@@ -1513,7 +1524,11 @@ wss.on('connection', async (ws, req) => {
         const timerSeconds = isValidTimerValue(data.timer_seconds) ? parseInt(data.timer_seconds, 10) : 0;
         const replyToId = (data.reply_to_id && !isNaN(data.reply_to_id)) ? parseInt(data.reply_to_id, 10) : null;
         const replyToUser = sanitizeString(data.reply_to_user, 50) || null;
-        const replyToText = sanitizeString(data.reply_to_text, 200) || null;
+        let replyToText = sanitizeString(data.reply_to_text, 200) || null;
+        if (replyToId) {
+          const parent = await db.get('SELECT expires_at FROM messages WHERE id = ?', [replyToId]);
+          if (!parent || parent.expires_at) replyToText = null;
+        }
 
         let expiresAtIso = null;
         if (timerSeconds > 0) {
@@ -1525,9 +1540,14 @@ wss.on('connection', async (ws, req) => {
 
         try {
           const result = await db.run(
-            'INSERT INTO messages (user_id, recipient_id, channel, username, avatar, content, is_blurred, expires_at, status, reply_to_id, reply_to_user, reply_to_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [currentUser.id, recipientId, channel, currentUser.username, currentUser.avatar || '⚡', content, isBlurred, expiresAtIso, initialStatus, replyToId, replyToUser, replyToText]
+            'INSERT INTO messages (user_id, recipient_id, channel, username, avatar, content, is_blurred, expires_at, status, reply_to_id, reply_to_user, reply_to_text, client_temp_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, client_temp_id) DO NOTHING',
+            [currentUser.id, recipientId, channel, currentUser.username, currentUser.avatar || '⚡', content, isBlurred, expiresAtIso, initialStatus, replyToId, replyToUser, replyToText, clientTempId]
           );
+          if (result.changes === 0 && clientTempId) {
+            const prior = await db.get('SELECT * FROM messages WHERE user_id = ? AND client_temp_id = ?', [currentUser.id, clientTempId]);
+            if (!prior) return rejectMessage('Message unavailable.');
+            return ws.send(JSON.stringify({ ...prior, type: 'new_message' }));
+          }
           if (result && result.id) {
             insertedId = result.id;
           } else {
@@ -1535,12 +1555,8 @@ wss.on('connection', async (ws, req) => {
           }
         } catch (dbErr) {
           console.error('Database message persistence error:', dbErr.message);
-          return ws.send(JSON.stringify({ type: 'error', message: 'Failed to send message: Database persistence error.' }));
+          return rejectMessage('Failed to send message: Database persistence error.');
         }
-
-        const clientTempId = (typeof data.client_temp_id === 'string' && data.client_temp_id.trim())
-          ? data.client_temp_id.trim().slice(0, 64)
-          : null;
 
         const msgPayload = {
           type: 'new_message',

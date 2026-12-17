@@ -193,9 +193,12 @@
         SChat is engineered from the ground up on a fundamental commitment: <strong>your communications belong exclusively to you</strong>. We believe privacy is an intrinsic human right, not a setting to be toggled.
       </p>
 
-      <h2>🔒 2. End-to-End & Ephemeral Messaging</h2>
+      <h2>🔒 2. Message storage and timers</h2>
       <p>
-        Direct messages across SChat can be configured with ephemeral self-destruct timers. When a message expires, it is permanently wiped from active socket buffers and database tables with zero recovery capabilities.
+        SChat uses HTTPS and secure WebSockets in production. Messages are not end-to-end encrypted. The server can read and store message content. When you use translation, the text is sent to Google Translate. Push notifications may include message previews.
+      </p>
+      <p>
+        Timers hide expired messages from history and search. The server periodically deletes expired records. Timers cannot remove copies in notifications, downloads, older quotes or backups.
       </p>
 
       <h2>🚫 3. Zero Third-Party Tracking & Advertising</h2>
@@ -215,7 +218,7 @@
 
       <h2>📡 5. Media & File Uploads</h2>
       <p>
-        Media uploaded to SChat (voice recordings, images) is scrubbed with automated expiration policies. Expired files are systematically unlinked and deleted in automated purge cycles.
+        Cloudinary hosts uploaded media. Message timers do not delete the underlying files. Anyone with a file link may retain access until the file is removed.
       </p>
 
       <h2>⚖️ 6. Contact & Data Access Inquiries</h2>

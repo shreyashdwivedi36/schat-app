@@ -302,6 +302,10 @@ async function runAllTests() {
     assert.strictEqual(bReceivedMsg.content, 'Hello Bob over production WebSocket!');
     assert.strictEqual(aEchoMsg.client_temp_id, 'tmp_test_123', 'Server must echo client_temp_id back for optimistic UI reconciliation');
 
+    const retry = waitForMessage(clientA, d => d.type === 'new_message');
+    clientA.send(JSON.stringify({ type: 'chat_message', client_temp_id: 'tmp_test_123', recipient_id: userB.id, content: bReceivedMsg.content }));
+    assert.strictEqual((await retry).id, bReceivedMsg.id, 'Retry must return the same persisted ID');
+
     // Case 1b: Verify initial status is strictly 'sent'
     const persistedMsg = await db.get('SELECT status FROM messages WHERE id = ?', [bReceivedMsg.id]);
     assert.strictEqual(persistedMsg.status, 'sent', 'Initial persisted message status must be strictly sent');
@@ -613,6 +617,25 @@ async function runAllTests() {
     const apiNotFoundJson = await apiNotFoundRes.json();
     assert.strictEqual(apiNotFoundJson.error, 'Endpoint not found', 'Unmatched API endpoints must return JSON error object');
     console.log('✅ Passed Test 18 (Web Hygiene, SEO, Legal Routes & Custom 404 Handlers Verified)\n');
+
+    const directory = await db.all('SELECT id, username, avatar, bio, created_at FROM users WHERE id != ? ORDER BY username ASC', [userB.id]);
+    assert.ok(directory.length && directory.every(u => !('password' in u || 'email' in u) && u.id !== userB.id));
+    const permanent = await db.run('INSERT INTO messages (user_id, username, content) VALUES (?, ?, ?)',
+      [userB.id, 'timer', 'permanent']);
+    const temporary = await db.run('INSERT INTO messages (user_id, username, content, expires_at) VALUES (?, ?, ?, ?)',
+      [userB.id, 'timer', 'expired', new Date(Date.now() - 5000).toISOString()]);
+    const expired = await db.all(`SELECT id, user_id, recipient_id FROM messages WHERE expires_at IS NOT NULL AND expires_at <= ${db.expiryClock}`);
+    assert.ok(expired.some(m => m.id === temporary.id));
+    assert.ok(expired.every(m => m.id !== permanent.id && m.id !== bReceivedMsg.id));
+    const search = await fetch(`http://127.0.0.1:${hmacPort}/api/messages/search?q=expired`, {
+      headers: { Authorization: 'Bearer ' + tokenB }
+    });
+    assert.ok((await search.json()).messages.every(m => m.id !== temporary.id));
+    const logout = await fetch(`http://127.0.0.1:${hmacPort}/api/logout`, {
+      method: 'POST', headers: { Authorization: 'Bearer ' + tokenB }
+    });
+    assert.strictEqual(logout.status, 204);
+    assert.strictEqual(await verifyUserSession(tokenB), null);
 
     hmacServer.close();
 

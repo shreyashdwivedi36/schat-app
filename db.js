@@ -115,6 +115,11 @@ if (process.env.TURSO_DATABASE_URL) {
           FOREIGN KEY (blocked_id) REFERENCES users (id) ON DELETE CASCADE
         );
       `);
+      const columns = await client.execute('PRAGMA table_info(messages)');
+      if (!columns.rows.some(column => column.name === 'client_temp_id')) {
+        await client.execute('ALTER TABLE messages ADD COLUMN client_temp_id TEXT');
+      }
+      await client.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_message_retry ON messages(user_id, client_temp_id)');
       await client.execute(`CREATE INDEX IF NOT EXISTS idx_device_tokens_user ON device_tokens(user_id);`);
       await client.execute(`CREATE INDEX IF NOT EXISTS idx_device_tokens_endpoint ON device_tokens(endpoint);`);
       await client.execute(`CREATE INDEX IF NOT EXISTS idx_messages_user_recip ON messages(user_id, recipient_id, status);`);
@@ -259,16 +264,8 @@ if (process.env.TURSO_DATABASE_URL) {
       try { await pool.query(`ALTER TABLE messages ADD COLUMN IF NOT EXISTS reply_to_text TEXT DEFAULT NULL;`); } catch(e){}
       try { await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS push_subscription TEXT DEFAULT NULL;`); } catch(e){}
       try { await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS muted_chats TEXT DEFAULT '[]';`); } catch(e){}
-            // Auto-migrate past messages into accepted contacts
-      try {
-        await pool.query(`
-          INSERT INTO contacts (requester_id, recipient_id, status)
-          SELECT DISTINCT LEAST(user_id, recipient_id), GREATEST(user_id, recipient_id), 'accepted'
-          FROM messages
-          WHERE recipient_id IS NOT NULL AND user_id != recipient_id
-          ON CONFLICT (requester_id, recipient_id) DO NOTHING;
-        `);
-      } catch (e) {}
+      await pool.query('ALTER TABLE messages ADD COLUMN IF NOT EXISTS client_temp_id VARCHAR(64)');
+      await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_message_retry ON messages(user_id, client_temp_id)');
       console.log('Connected to PostgreSQL Database cleanly with all 9 features.');
     } catch (err) {
       console.error('PostgreSQL Init Error:', err);
@@ -322,35 +319,19 @@ if (process.env.TURSO_DATABASE_URL) {
       });
       data.user_sessions = Array.from(uniqueSessionsMap.values());
       data.contacts = raw.contacts || [];
+      data.lastContactId = raw.lastContactId || data.contacts.reduce((n, c) => Math.max(n, c.id || 0), 0);
+      data.lastSessionId = raw.lastSessionId || data.user_sessions.reduce((n, row) => Math.max(n, row.id || 0), 0);
       data.lastUserId = raw.lastUserId || data.users.length;
       data.lastMsgId = raw.lastMsgId || data.messages.length;
       data.lastChanId = raw.lastChanId || data.channels.length;
     } catch (e) {}
   }
 
-    // Auto-seed past message conversations into accepted contacts
-  if (data.messages && data.messages.length > 0) {
-    data.messages.forEach(m => {
-      if (m.recipient_id && Number(m.user_id) !== Number(m.recipient_id)) {
-        const u1 = Math.min(Number(m.user_id), Number(m.recipient_id));
-        const u2 = Math.max(Number(m.user_id), Number(m.recipient_id));
-        const exists = data.contacts.some(c => (
-          (Number(c.requester_id) === u1 && Number(c.recipient_id) === u2) ||
-          (Number(c.requester_id) === u2 && Number(c.recipient_id) === u1)
-        ));
-        if (!exists) {
-          data.lastContactId += 1;
-          data.contacts.push({
-            id: data.lastContactId,
-            requester_id: u1,
-            recipient_id: u2,
-            status: 'accepted',
-            created_at: m.created_at || new Date().toISOString(),
-            updated_at: m.created_at || new Date().toISOString()
-          });
-        }
-      }
-    });
+  function projectUser(sql, user) {
+    if (!user) return null;
+    const columns = sql.slice(7, sql.indexOf(' FROM users')).trim();
+    if (columns === '*') return { ...user };
+    return Object.fromEntries(columns.split(',').map(field => field.trim()).map(key => [key, user[key]]));
   }
   const saveData = () => fs.writeFileSync(fallbackPath, JSON.stringify(data, null, 2), 'utf8');
 
@@ -420,6 +401,10 @@ if (process.env.TURSO_DATABASE_URL) {
           if (reply_to_text !== undefined) newMsg.reply_to_text = reply_to_text;
         }
 
+        if (newMsg.client_temp_id && data.messages.some(m =>
+          m.user_id === newMsg.user_id && m.client_temp_id === newMsg.client_temp_id)) {
+          return { changes: 0 };
+        }
         data.messages.push(newMsg);
         saveData();
         return { id: newMsg.id, changes: 1 };
@@ -668,14 +653,17 @@ if (process.env.TURSO_DATABASE_URL) {
       }
       if (sql.includes('FROM users WHERE username = ?')) {
         const query = (params[0] || '').toLowerCase();
-        return data.users.find(u => (u.username && u.username.toLowerCase() === query) || (u.email && u.email.toLowerCase() === query)) || null;
+        return projectUser(sql, data.users.find(u => (u.username && u.username.toLowerCase() === query) || (u.email && u.email.toLowerCase() === query)));
       }
       if (sql.includes('FROM users WHERE email = ?')) {
         const query = (params[0] || '').toLowerCase();
-        return data.users.find(u => u.email && u.email.toLowerCase() === query) || null;
+        return projectUser(sql, data.users.find(u => u.email && u.email.toLowerCase() === query));
       }
       if (sql.includes('FROM users WHERE id = ?')) {
-        return data.users.find(u => Number(u.id) === Number(params[0])) || null;
+        return projectUser(sql, data.users.find(u => Number(u.id) === Number(params[0])));
+      }
+      if (sql.includes('FROM messages WHERE user_id = ? AND client_temp_id = ?')) {
+        return data.messages.find(m => m.user_id === params[0] && m.client_temp_id === params[1]);
       }
       if (sql.includes('FROM messages WHERE id = ?')) {
         return data.messages.find(m => Number(m.id) === Number(params[0])) || null;
@@ -751,10 +739,14 @@ if (process.env.TURSO_DATABASE_URL) {
         return data.blocked_users.filter(b => b.blocker_id === blocker_id);
       }
       if (sql.includes('FROM users')) {
-        return data.users;
+        return data.users.filter(u => !sql.includes('WHERE id != ?') || u.id !== params[0])
+          .map(u => projectUser(sql, u));
       }
       if (sql.includes('FROM messages')) {
         const nowIso = new Date().toISOString();
+        if (sql.includes('WHERE expires_at IS NOT NULL')) {
+          return data.messages.filter(m => m.expires_at && m.expires_at <= nowIso);
+        }
         let validMsgs = data.messages.filter(m => !m.expires_at || m.expires_at > nowIso);
         if (sql.includes('WHERE id IN')) {
           const recipientId = sql.includes('recipient_id = ?') ? Number(params[params.length - 1]) : null;
@@ -802,4 +794,8 @@ if (process.env.TURSO_DATABASE_URL) {
   };
 }
 
+// libSQL stores ISO strings, PostgreSQL stores UTC timestamps.
+dbInstance.expiryClock = process.env.TURSO_DATABASE_URL
+  ? "strftime('%Y-%m-%dT%H:%M:%fZ','now')"
+  : "CURRENT_TIMESTAMP AT TIME ZONE 'UTC'";
 module.exports = dbInstance;

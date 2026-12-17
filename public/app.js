@@ -193,18 +193,38 @@ const startSChat = () => {
   let totalUnreadDM = 0;
   let isPrivacyBlurActive = false;
   let isWSAuthenticated = false;
-  const outboundMessageQueue = [];
-
+  // Keep each send until the server echoes its ID, even across socket changes.
+  const pendingSends = new Map();
+  let historyVersion = 0;
+  let liveDuringHistory = null;
+  let sessionGeneration = 0;
   const flushOutboundQueue = () => {
-    if (!ws || ws.readyState !== WebSocket.OPEN || !isWSAuthenticated || outboundMessageQueue.length === 0) return;
-    while (outboundMessageQueue.length > 0) {
-      const item = outboundMessageQueue.shift();
+    if (!ws || ws.readyState !== WebSocket.OPEN || !isWSAuthenticated) return;
+    for (const entry of pendingSends.values()) {
+      if (entry.socket === ws) continue;
+      if (entry.socket && entry.deadline <= Date.now()) {
+        pendingSends.delete(entry.payload.client_temp_id);
+        removeMessageFromDOM(entry.payload.client_temp_id);
+        showAlert('A timed message expired before confirmation.', 'error');
+        continue;
+      }
       try {
-        ws.send(JSON.stringify(item));
-      } catch (e) {
-        console.error('Failed to dispatch queued message:', e);
+        ws.send(JSON.stringify(entry.payload));
+        if (!entry.socket && entry.payload.timer_seconds) {
+          entry.deadline = Date.now() + entry.payload.timer_seconds * 1000;
+        }
+        entry.socket = ws;
+      } catch {
+        ws.close();
+        break;
       }
     }
+  };
+  const queueSend = payload => {
+    payload.client_temp_id ||= crypto.randomUUID();
+    pendingSends.set(payload.client_temp_id, { payload });
+    flushOutboundQueue();
+    connectWebSocket();
   };
   let deferredPrompt = null;
   let ws = null;
@@ -1820,52 +1840,35 @@ const startSChat = () => {
   });
 
   const performLogout = async () => {
-    try {
-      if ('serviceWorker' in navigator) {
-        const reg = await navigator.serviceWorker.ready;
-        const sub = await reg.pushManager.getSubscription();
-        if (sub) {
-          fetch('/api/push/unsubscribe', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${authToken}`
-            },
-            body: JSON.stringify({ endpoint: sub.endpoint })
-          }).catch(() => {});
-          await sub.unsubscribe();
-        }
-      }
-    } catch(e) {}
-    localStorage.removeItem('schat_token');
-    localStorage.removeItem('schat_user');
+    if (!authToken) return;
+    const headers = { Authorization: 'Bearer ' + authToken };
     authToken = null;
     currentUser = null;
-    if (pingInterval) clearInterval(pingInterval);
-    if (ws) ws.close();
-
-    document.body.classList.remove('admin-mode');
-    const adminView = document.getElementById('adminCommandView');
-    if (adminView) {
-      adminView.classList.remove('active');
-      adminView.classList.add('hidden');
-    }
-    const bottomPillNav = document.getElementById('bottomPillNav');
-    if (bottomPillNav) {
-      bottomPillNav.style.display = '';
-    }
-
-    const leaveChat = async () => {
-      await MotionFX.exit(chatView, { y: 16 });
-      chatView.classList.add('hidden');
-      chatView.style.opacity = '';
-      chatView.style.filter = '';
-      chatView.style.transform = '';
-      authView.classList.remove('hidden');
-      await MotionFX.enter(authView, { y: 18 });
+    sessionGeneration++;
+    historyVersion++;
+    pendingSends.clear();
+    clearTimeout(wsReconnectTimer);
+    clearInterval(pingInterval);
+    ws?.close();
+    localStorage.removeItem('schat_token');
+    localStorage.removeItem('schat_user');
+    chatView.classList.add('hidden');
+    const getSubscription = async () => {
+      const reg = await navigator.serviceWorker?.getRegistration();
+      return reg?.pushManager?.getSubscription();
     };
-    leaveChat();
-    closeSidebar();
+    const sub = await Promise.race([
+      getSubscription().catch(() => null),
+      new Promise(resolve => setTimeout(() => resolve(null), 800))
+    ]);
+    const revoke = fetch('/api/logout', {
+      method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ endpoint: sub?.endpoint }),
+      keepalive: true, signal: AbortSignal.timeout(5000)
+    }).then(res => res.ok || res.status === 401).catch(() => false);
+    sub?.unsubscribe().catch(() => {});
+    if (!await revoke) sessionStorage.setItem('logoutWarning', '1');
+    location.reload();
   };
 
   logoutBtn.addEventListener('click', performLogout);
@@ -2652,7 +2655,11 @@ const startSChat = () => {
   };
 
   const loadMessageHistory = async () => {
+    const version = ++historyVersion;
+    const recipient = activeRecipient;
     if (activeRecipient === 'empty') return;
+    const incoming = new Map();
+    liveDuringHistory = incoming;
     try {
       const url = activeRecipient 
         ? `/api/messages?recipient_id=${activeRecipient.id}` 
@@ -2662,6 +2669,7 @@ const startSChat = () => {
         headers: { 'Authorization': `Bearer ${authToken}` }
       });
 
+      if (version !== historyVersion || recipient !== activeRecipient) return;
       if (res.status === 401 || res.status === 403) {
         performLogout();
         showAlert('Session expired. Please sign in again.', 'error');
@@ -2677,6 +2685,11 @@ const startSChat = () => {
       }
 
       const data = await res.json();
+      if (version !== historyVersion || recipient !== activeRecipient) return;
+      const known = new Set(data.messages.map(m => m.id));
+      for (const [id, message] of incoming) {
+        if (!known.has(id)) data.messages.push(message);
+      }
       const introIcon = activeRecipient
         ? '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>'
         : '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>';
@@ -2685,7 +2698,7 @@ const startSChat = () => {
         <div class="chat-intro-watermark">
           <div class="intro-icon-ring">${introIcon}</div>
           <h3 id="welcomeTitle" class="intro-title">${activeRecipient ? activeRecipient.username : 'Global Channel'}</h3>
-          <p id="welcomeSubtitle" class="intro-subtitle">${activeRecipient ? 'Direct end-to-end conversation channel.' : 'Public broadcast channel. Real-time across all devices.'}</p>
+          <p id="welcomeSubtitle" class="intro-subtitle">${activeRecipient ? 'Direct conversation.' : 'Public broadcast channel. Real-time across all devices.'}</p>
         </div>
       `;
       lastRenderedDate = null;
@@ -2717,6 +2730,8 @@ const startSChat = () => {
       }
     } catch (err) {
       console.error('Failed to load history:', err);
+    } finally {
+      if (liveDuringHistory === incoming) liveDuringHistory = null;
     }
   };
 
@@ -2735,6 +2750,7 @@ const startSChat = () => {
   });
 
   let wsReconnectTimer = null;
+  let reconnecting = false;
 
   const connectWebSocket = () => {
     if (!authToken) return;
@@ -2754,7 +2770,9 @@ const startSChat = () => {
       return;
     }
 
+    const socket = ws;
     ws.onopen = () => {
+      if (socket !== ws || !authToken) return socket.close();
       console.log('⚡ Connected to SChat WebSocket Server');
       isWSAuthenticated = false;
       ws.send(JSON.stringify({ type: 'auth', token: authToken }));
@@ -2773,6 +2791,7 @@ const startSChat = () => {
     };
 
     ws.onmessage = (event) => {
+      if (socket !== ws || !authToken) return;
       try {
         const data = JSON.parse(event.data);
 
@@ -2793,7 +2812,10 @@ const startSChat = () => {
             if (elActive && data.onlineUsers) elActive.textContent = data.onlineUsers.length;
           }
           updateOnlineUsers(data.onlineUsers);
-          flushOutboundQueue();
+          if (reconnecting && currentUser?.role !== 'super_admin') {
+            reconnecting = false;
+            loadMessageHistory().finally(flushOutboundQueue);
+          } else flushOutboundQueue();
 
           if (activeRecipient && activeRecipient !== 'empty' && activeRecipient.id) {
             ws.send(JSON.stringify({
@@ -2850,6 +2872,7 @@ const startSChat = () => {
           document.body.appendChild(overlay);
           if (window.MotionFX) window.MotionFX.popIn(modal);
         } else if (data.type === 'new_message') {
+          if (Number(data.user_id) === Number(currentUser.id)) pendingSends.delete(data.client_temp_id);
           // Instantly ACK delivery if this message is for me (prevents Sender from needing refresh)
           if (data.recipient_id && Number(data.recipient_id) === Number(currentUser.id) && ws && ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({ type: 'client_ack_delivered', message_ids: [data.id || data.messageId] }));
@@ -2875,8 +2898,9 @@ const startSChat = () => {
           }
 
           if (isCurrentTab) {
+            liveDuringHistory?.set(data.id, data);
             let existingOptimistic = null;
-            if (data.client_temp_id) {
+            if (data.client_temp_id && Number(data.user_id) === Number(currentUser.id)) {
               existingOptimistic = document.querySelector(`.message-card[data-msg-id="${data.client_temp_id}"]`);
             }
             if (existingOptimistic) {
@@ -3132,7 +3156,9 @@ const startSChat = () => {
             renderContactSearchResults();
           }
         } else if (data.type === 'error' || data.type === 'rate_limit_exceeded') {
-          document.querySelectorAll('.message-card.msg-sending').forEach(c => removeMessageFromDOM(c.dataset.msgId));
+          if (data.client_temp_id && pendingSends.delete(data.client_temp_id)) {
+            removeMessageFromDOM(data.client_temp_id);
+          }
           if (data.message) showAlert(data.message, 'error');
         }
       } catch (e) {
@@ -3140,9 +3166,12 @@ const startSChat = () => {
       }
     };
 
-    ws.onclose = () => {
+    ws.onclose = event => {
+      if (socket !== ws) return;
+      if (event.code === 4401 || event.code === 4403) return performLogout();
       isWSAuthenticated = false;
       if (pingInterval) clearInterval(pingInterval);
+      reconnecting = true;
       if (!wsReconnectTimer && authToken) {
         wsReconnectTimer = setTimeout(() => {
           wsReconnectTimer = null;
@@ -4835,8 +4864,36 @@ const startSChat = () => {
 
 
 
+  const captureAttachment = () => {
+    if (!activeRecipient?.id) {
+      showAlert('Choose a direct conversation first.', 'error');
+      return null;
+    }
+    const generation = sessionGeneration;
+    const reply = activeReply;
+    const target = {
+      type: 'chat_message',
+      recipient_id: activeRecipient.id,
+      reply_to_id: reply?.id ?? null,
+      reply_to_user: reply?.username ?? null,
+      reply_to_text: reply?.text ?? null,
+      timer_seconds: Number(timerSelect?.value || 0),
+      is_blurred: isPrivacyBlurActive ? 1 : 0
+    };
+    return (content, file_hash) => {
+      if (generation !== sessionGeneration || !authToken) return;
+      queueSend({ ...target, content, file_hash });
+      if (activeRecipient?.id === target.recipient_id) {
+        if (reply === activeReply) setReplyState(null);
+        scrollToBottom();
+      }
+    };
+  };
+
   const startRecording = async () => {
     if (isRecording) return;
+    const sendAttachment = captureAttachment();
+    if (!sendAttachment) return;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       
@@ -4926,35 +4983,8 @@ const startSChat = () => {
           optimisticCard.style.opacity = '0';
           setTimeout(() => optimisticCard.remove(), 250);
         }
-const audioPayload = '[AUDIO]' + fileUrl;
-        
-        const timerSeconds = timerSelect ? parseInt(timerSelect.value, 10) : 0;
-
-        if (activeRecipient && activeRecipient !== 'empty' && activeRecipient.id) {
-          chattedUserIds.add(Number(activeRecipient.id));
-          updateOnlineUsers();
-        }
-
-        const audioMsgPayload = {
-          type: 'chat_message',
-          recipient_id: (activeRecipient && activeRecipient !== 'empty' && activeRecipient.id) ? activeRecipient.id : null,
-          content: audioPayload,
-          is_blurred: isPrivacyBlurActive ? 1 : 0,
-          timer_seconds: timerSeconds,
-          reply_to_id: activeReply ? activeReply.id : null,
-          reply_to_user: activeReply ? activeReply.username : null,
-          reply_to_text: activeReply ? activeReply.text : null
-        };
-
-        if (ws && ws.readyState === WebSocket.OPEN && isWSAuthenticated) {
-          ws.send(JSON.stringify(audioMsgPayload));
-        } else {
-          outboundMessageQueue.push(audioMsgPayload);
-          connectWebSocket();
-        }
-
-        setReplyState(null);
-hideElement(typingBanner);
+        sendAttachment('[AUDIO]' + fileUrl);
+        hideElement(typingBanner);
         playSound('send');
       };
 
@@ -5044,6 +5074,8 @@ hideElement(typingBanner);
 
 
     docUploadInput.addEventListener('change', async (e) => {
+      const sendAttachment = captureAttachment();
+      if (!sendAttachment) return;
       const file = e.target.files[0];
       if (!file) return;
       
@@ -5075,7 +5107,7 @@ hideElement(typingBanner);
         const fileHash = await generateFileHash(file);
         let fileUrl = null;
         if (fileHash) {
-          const res = await fetch(`/api/media/check/${fileHash}`);
+          const res = await fetch(`/api/media/check/${fileHash}`, { headers: { Authorization: `Bearer ${authToken}` } });
           if (res.ok) {
             const data = await res.json();
             fileUrl = data.url;
@@ -5087,18 +5119,7 @@ hideElement(typingBanner);
         }
         
         if (fileUrl) {
-          const filePayload = `[FILE]${file.name}|${fileUrl}`;
-          ws.send(JSON.stringify({
-            type: 'chat_message',
-            content: filePayload,
-            file_hash: fileHash,
-            recipient_id: activeRecipient && activeRecipient !== 'empty' ? activeRecipient.id : null,
-            reply_to_id: activeReply ? activeReply.id : null,
-            reply_to_user: activeReply ? activeReply.username : null,
-            reply_to_text: activeReply ? activeReply.text : null
-          }));
-          setReplyState(null);
-          scrollToBottom();
+          sendAttachment('[FILE]' + file.name + '|' + fileUrl, fileHash);
         } else {
           showAlert('Failed to upload document', 'error');
         }
@@ -5113,6 +5134,8 @@ hideElement(typingBanner);
     });
 
     imageUploadInput.addEventListener('change', async (e) => {
+      const sendAttachment = captureAttachment();
+      if (!sendAttachment) return;
       const file = e.target.files[0];
       if (!file) return;
       if (!file.type.startsWith('image/')) {
@@ -5143,7 +5166,7 @@ hideElement(typingBanner);
         const fileHash = await generateFileHash(file);
         let fileUrl = null;
         if (fileHash) {
-          const res = await fetch(`/api/media/check/${fileHash}`);
+          const res = await fetch(`/api/media/check/${fileHash}`, { headers: { Authorization: `Bearer ${authToken}` } });
           if (res.ok) {
             const data = await res.json();
             fileUrl = data.url;
@@ -5161,18 +5184,7 @@ hideElement(typingBanner);
             setTimeout(() => optimisticCard.remove(), 250);
           }
 if (fileUrl) {
-          const imagePayload = '[IMAGE]' + fileUrl;
-          ws.send(JSON.stringify({
-            type: 'chat_message',
-            content: imagePayload,
-            file_hash: fileHash,
-            recipient_id: activeRecipient && activeRecipient !== 'empty' ? activeRecipient.id : null,
-            reply_to_id: activeReply ? activeReply.id : null,
-            reply_to_user: activeReply ? activeReply.username : null,
-            reply_to_text: activeReply ? activeReply.text : null
-          }));
-          setReplyState(null);
-          scrollToBottom();
+          sendAttachment('[IMAGE]' + fileUrl, fileHash);
         } else {
           showAlert('Failed to upload image', 'error');
         }
@@ -5291,12 +5303,7 @@ if (fileUrl) {
       reply_to_text: activeReply ? activeReply.text : null
     };
 
-    if (ws && ws.readyState === WebSocket.OPEN && isWSAuthenticated) {
-      ws.send(JSON.stringify(payload));
-    } else {
-      outboundMessageQueue.push(payload);
-      connectWebSocket();
-    }
+    queueSend(payload);
 
     messageInput.value = '';
     setReplyState(null);
@@ -5789,6 +5796,10 @@ hideElement(typingBanner);
 
 
   try {
+    if (sessionStorage.getItem('logoutWarning')) {
+      sessionStorage.removeItem('logoutWarning');
+      showAlert('Signed out locally. Revoke this device in Settings when online.', 'error');
+    }
     if (authToken && currentUser) {
       initializeChatSession();
     } else {
