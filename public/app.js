@@ -201,8 +201,8 @@ const startSChat = () => {
   const flushOutboundQueue = () => {
     if (!ws || ws.readyState !== WebSocket.OPEN || !isWSAuthenticated) return;
     for (const entry of pendingSends.values()) {
-      if (entry.socket === ws) continue;
-      if (entry.socket && entry.deadline <= Date.now()) {
+      if (entry.failed || entry.socket === ws) continue;
+      if (entry.deadline <= Date.now()) {
         pendingSends.delete(entry.payload.client_temp_id);
         removeMessageFromDOM(entry.payload.client_temp_id);
         showAlert('A timed message expired before confirmation.', 'error');
@@ -210,10 +210,18 @@ const startSChat = () => {
       }
       try {
         ws.send(JSON.stringify(entry.payload));
-        if (!entry.socket && entry.payload.timer_seconds) {
+        if (!entry.deadline && entry.payload.timer_seconds) {
           entry.deadline = Date.now() + entry.payload.timer_seconds * 1000;
+          const id = entry.payload.client_temp_id;
+          entry.expiry = setTimeout(() => {
+            if (pendingSends.get(id) !== entry) return;
+            confirmSend(id);
+            removeMessageFromDOM(id);
+          }, entry.payload.timer_seconds * 1000);
         }
         entry.socket = ws;
+        clearTimeout(entry.timeout);
+        entry.timeout = setTimeout(() => failSend(entry.payload.client_temp_id, 'No confirmation'), 20000);
       } catch {
         ws.close();
         break;
@@ -222,9 +230,57 @@ const startSChat = () => {
   };
   const queueSend = payload => {
     payload.client_temp_id ||= crypto.randomUUID();
-    pendingSends.set(payload.client_temp_id, { payload });
+    pendingSends.set(payload.client_temp_id, { payload, created: new Date().toISOString() });
     flushOutboundQueue();
     connectWebSocket();
+  };
+  const confirmSend = id => {
+    clearTimeout(pendingSends.get(id)?.timeout);
+    clearTimeout(pendingSends.get(id)?.expiry);
+    pendingSends.delete(id);
+  };
+
+  const renderPending = entry => {
+    const { payload, created } = entry;
+    if (!currentUser || activeRecipient === 'empty' ||
+        Number(payload.recipient_id) !== Number(activeRecipient?.id || 0)) return;
+    const id = payload.client_temp_id;
+    renderMessage({ ...payload, id, created_at: created, user_id: currentUser.id,
+      username: currentUser.username, avatar: currentUser.avatar, status: 'sending' },
+      { animateEnter: false });
+    const card = messagesFeed.querySelector(`[data-msg-id="${id}"]`);
+    if (!card || !entry.failed || card.querySelector('.send-failure')) return;
+    card.classList.remove('msg-sending');
+    card.querySelector('.msg-status-icon').hidden = true;
+    const actions = document.createElement('div');
+    actions.className = 'send-failure';
+    actions.innerHTML = '<span role="status"></span><button type="button">Retry</button><button type="button">Discard</button>';
+    actions.firstChild.textContent = entry.failed;
+    const [retry, discard] = actions.querySelectorAll('button');
+    retry.onclick = () => {
+      if (pendingSends.get(id) !== entry) return;
+      entry.failed = null;
+      entry.socket = null;
+      actions.remove();
+      card.classList.add('msg-sending');
+      card.querySelector('.msg-status-icon').hidden = false;
+      flushOutboundQueue();
+      connectWebSocket();
+    };
+    discard.onclick = () => {
+      confirmSend(id);
+      card.remove();
+    };
+    card.querySelector('.msg-body').append(actions);
+    if (card === messagesFeed.lastElementChild) scrollToBottom();
+  };
+
+  const failSend = (id, reason) => {
+    const entry = pendingSends.get(id);
+    if (!entry) return;
+    clearTimeout(entry.timeout);
+    entry.failed = reason;
+    renderPending(entry);
   };
   let deferredPrompt = null;
   let ws = null;
@@ -1862,10 +1918,11 @@ const startSChat = () => {
     if (!authToken) return;
     const headers = { Authorization: 'Bearer ' + authToken };
     authToken = null;
+    clearDrafts();
     currentUser = null;
     sessionGeneration++;
     historyVersion++;
-    pendingSends.clear();
+    for (const id of pendingSends.keys()) confirmSend(id);
     clearTimeout(wsReconnectTimer);
     clearInterval(pingInterval);
     ws?.close();
@@ -2421,8 +2478,32 @@ const startSChat = () => {
     return 'Welcome back';
   }
 
+  // Drafts live on this device only and are cleared on sign-out.
+  const draftPrefix = () => 'schat_draft:' + currentUser.id + ':';
+  const draftKey = () => draftPrefix() + (activeRecipient?.id || 'global');
+  const saveDraft = () => {
+    if (!currentUser || activeRecipient === 'empty') return;
+    try {
+      if (messageInput.value) localStorage.setItem(draftKey(), messageInput.value);
+      else localStorage.removeItem(draftKey());
+    } catch { /* Storage restrictions must not prevent sending. */ }
+  };
+  const clearDrafts = () => {
+    if (!currentUser) return;
+    try {
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith(draftPrefix())) localStorage.removeItem(key);
+      }
+    } catch { /* Storage may be unavailable. */ }
+  };
+  messageInput.addEventListener('input', saveDraft);
+
   const switchChatTab = (recipient) => {
     activeRecipient = recipient;
+    messageInput.value = '';
+    if (currentUser && recipient !== 'empty') {
+      try { messageInput.value = localStorage.getItem(draftKey()) || ''; } catch {}
+    }
     setReplyState(null);
     hideElement(typingBanner);
     closeSidebar();
@@ -2488,12 +2569,6 @@ const startSChat = () => {
       roomSubtitle.innerHTML = '<span class="pulse-dot"></span> Direct Message';
 // DM welcome header rendered by loadMessageHistory
 
-      if (ws && ws.readyState === WebSocket.OPEN && isWSAuthenticated) {
-        ws.send(JSON.stringify({
-          type: 'mark_read',
-          sender_id: activeRecipient.id
-        }));
-      }
     }
 
     closeSidebar();
@@ -2723,16 +2798,11 @@ const startSChat = () => {
       lastRenderedDate = null;
 
       if (data.messages && data.messages.length > 0) {
-        data.messages.forEach((msg) => renderMessage(msg, { animateEnter: false }));
+        data.messages.forEach(msg => {
+          if (Number(msg.user_id) === Number(currentUser.id)) confirmSend(msg.client_temp_id);
+          renderMessage(msg, { animateEnter: false });
+        });
         scrollToBottom();
-
-        if (activeRecipient && activeRecipient !== 'empty' && activeRecipient.id && ws && ws.readyState === WebSocket.OPEN && isWSAuthenticated) {
-          // Explicitly ACK all received messages as read
-          ws.send(JSON.stringify({
-            type: 'client_ack_read',
-            sender_id: activeRecipient.id
-          }));
-        }
 
         // Verify if any message in loaded history is actively pinned
         const activePinned = data.messages.find(m => m.is_pinned === 1);
@@ -2747,6 +2817,8 @@ const startSChat = () => {
         if (pinnedTextSnippet) pinnedTextSnippet.textContent = '';
         hideElement(pinnedBanner);
       }
+      for (const entry of pendingSends.values()) renderPending(entry);
+      scheduleReceipts();
     } catch (err) {
       console.error('Failed to load history:', err);
     } finally {
@@ -2754,6 +2826,43 @@ const startSChat = () => {
     }
   };
 
+
+  // History and live messages share the same viewport check. A hidden chat
+  // may acknowledge delivery but only visible incoming bubbles become read.
+  let receiptFrame = 0;
+  const scheduleReceipts = () => {
+    if (receiptFrame) return;
+    receiptFrame = requestAnimationFrame(() => {
+      receiptFrame = 0;
+      if (!currentUser || !activeRecipient?.id || !isWSAuthenticated || ws?.readyState !== WebSocket.OPEN) return;
+      const focused = document.hasFocus() && !document.hidden && document.querySelector('#viewChat.active');
+      const bounds = messagesFeed.getBoundingClientRect();
+      const delivered = [], read = [];
+      for (const card of messagesFeed.querySelectorAll('.message-card.incoming')) {
+        const msg = card._msgData;
+        if (!msg || msg.status === 'read' || Number(msg.recipient_id) !== Number(currentUser.id)
+            || Number(msg.user_id) !== Number(activeRecipient.id)) continue;
+        const rect = card.querySelector('.msg-bubble').getBoundingClientRect();
+        const visible = Math.min(rect.bottom, bounds.bottom, innerHeight) - Math.max(rect.top, bounds.top, 0);
+        if (focused && rect.height && visible >= Math.min(rect.height, bounds.height) / 2) {
+          read.push(msg.id);
+          msg.status = 'read';
+        } else if (msg.status === 'sent') {
+          delivered.push(msg.id);
+          msg.status = 'delivered';
+        }
+      }
+      for (const [type, ids] of [['client_ack_delivered', delivered], ['client_ack_read', read]]) {
+        for (let i = 0; i < ids.length; i += 100) {
+          ws.send(JSON.stringify({ type, message_ids: ids.slice(i, i + 100) }));
+        }
+      }
+    });
+  };
+  messagesFeed.addEventListener('scroll', scheduleReceipts, { passive: true });
+  window.addEventListener('focus', scheduleReceipts);
+  window.addEventListener('resize', scheduleReceipts);
+  document.addEventListener('visibilitychange', scheduleReceipts);
 
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
@@ -2836,12 +2945,7 @@ const startSChat = () => {
             loadMessageHistory().finally(flushOutboundQueue);
           } else flushOutboundQueue();
 
-          if (activeRecipient && activeRecipient !== 'empty' && activeRecipient.id) {
-            ws.send(JSON.stringify({
-              type: 'client_ack_read',
-              sender_id: activeRecipient.id
-            }));
-          }
+          scheduleReceipts();
         } else if (data.type === 'global_announcement') {
           if (currentUser && currentUser.role === 'super_admin') {
             return; // The sender already gets a "System broadcast sent!" toast in the send function.
@@ -2891,10 +2995,11 @@ const startSChat = () => {
           document.body.appendChild(overlay);
           if (window.MotionFX) window.MotionFX.popIn(modal);
         } else if (data.type === 'new_message') {
-          if (Number(data.user_id) === Number(currentUser.id)) pendingSends.delete(data.client_temp_id);
+          if (Number(data.user_id) === Number(currentUser.id)) confirmSend(data.client_temp_id);
           // Instantly ACK delivery if this message is for me (prevents Sender from needing refresh)
           if (data.recipient_id && Number(data.recipient_id) === Number(currentUser.id) && ws && ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({ type: 'client_ack_delivered', message_ids: [data.id || data.messageId] }));
+            if (data.status === 'sent') data.status = 'delivered';
           }
 
           if (data.user_id && Number(data.user_id) !== Number(currentUser.id)) {
@@ -2923,6 +3028,8 @@ const startSChat = () => {
               existingOptimistic = document.querySelector(`.message-card[data-msg-id="${data.client_temp_id}"]`);
             }
             if (existingOptimistic) {
+              existingOptimistic.querySelector('.send-failure')?.remove();
+              existingOptimistic.querySelector('.msg-status-icon').hidden = false;
               existingOptimistic.dataset.msgId = data.id;
               existingOptimistic.classList.remove('msg-sending');
               existingOptimistic._msgData = data;
@@ -2934,9 +3041,7 @@ const startSChat = () => {
               renderMessage(data);
               scrollToBottom();
             }
-            if (activeRecipient && ws && ws.readyState === WebSocket.OPEN && Number(data.user_id) !== Number(currentUser.id)) {
-              ws.send(JSON.stringify({ type: 'mark_read', sender_id: activeRecipient.id }));
-            }
+            scheduleReceipts();
             if (autoTranslateEnabled && Number(data.user_id) !== Number(currentUser.id)) {
               setTimeout(() => {
                 const newCard = document.querySelector(`.message-card[data-msg-id="${data.id || data.messageId}"]`);
@@ -2944,12 +3049,6 @@ const startSChat = () => {
               }, 150);
             }
 
-            if (activeRecipient && Number(data.user_id) === Number(activeRecipient.id)) {
-              ws.send(JSON.stringify({
-                type: 'mark_read',
-                sender_id: activeRecipient.id
-              }));
-            }
           } else if (data.recipient_id && Number(data.recipient_id) === Number(currentUser.id)) {
             const senderId = Number(data.user_id);
             if (myMutedChats && !myMutedChats.includes(senderId.toString())) {
@@ -3025,21 +3124,6 @@ const startSChat = () => {
                     } else if (data.status === 'delivered' && !icon.classList.contains('read')) {
                       setStatusIconElement(icon, 'delivered');
                     }
-                  }
-                }
-              });
-            } else if (data.sender_id && data.status === 'read') {
-              // Mark all outgoing messages in currently open DM as read
-              document.querySelectorAll('.message-card.outgoing').forEach(card => {
-                setStatusIconElement(card.querySelector('.msg-status-icon'), 'read');
-              });
-            } else if (data.recipient_id && data.status === 'delivered') {
-              // Bulk update for offline users reconnecting
-              document.querySelectorAll('.message-card.outgoing').forEach(card => {
-                if (card.dataset.recipientId == data.recipient_id) {
-                  const icon = card.querySelector('.msg-status-icon');
-                  if (icon && !icon.classList.contains('read')) {
-                    setStatusIconElement(icon, 'delivered');
                   }
                 }
               });
@@ -3175,9 +3259,7 @@ const startSChat = () => {
             renderContactSearchResults();
           }
         } else if (data.type === 'error' || data.type === 'rate_limit_exceeded') {
-          if (data.client_temp_id && pendingSends.delete(data.client_temp_id)) {
-            removeMessageFromDOM(data.client_temp_id);
-          }
+          failSend(data.client_temp_id, data.type === 'rate_limit_exceeded' ? 'Rate limited' : 'Not sent');
           if (data.message) showAlert(data.message, 'error');
         }
       } catch (e) {
@@ -3189,6 +3271,7 @@ const startSChat = () => {
       if (socket !== ws) return;
       if (event.code === 4401 || event.code === 4403) return performLogout();
       isWSAuthenticated = false;
+      for (const entry of pendingSends.values()) clearTimeout(entry.timeout);
       if (pingInterval) clearInterval(pingInterval);
       reconnecting = true;
       if (!wsReconnectTimer && authToken) {
@@ -5279,7 +5362,7 @@ if (fileUrl) {
   messageForm.addEventListener('submit', (e) => {
     e.preventDefault();
     const content = messageInput.value.trim();
-    if (!content) return;
+    if (!content || activeRecipient === 'empty') return;
 
     const timerSeconds = timerSelect ? parseInt(timerSelect.value, 10) : 0;
 
@@ -5325,6 +5408,7 @@ if (fileUrl) {
     queueSend(payload);
 
     messageInput.value = '';
+    saveDraft();
     setReplyState(null);
 hideElement(typingBanner);
     hideElement(emojiPicker);

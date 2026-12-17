@@ -7975,6 +7975,36 @@ html:not([data-theme-wipe])::view-transition-new(root) {
 }
 
 /* 3. SVG Checkmark Draw & Optimistic Doherty Sending State */
+.msg-status-icon[hidden] { display: none; }
+
+.send-failure {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.send-failure button {
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 8px 4px;
+  border: 0;
+  cursor: pointer;
+}
+
+.send-failure button:first-of-type {
+  color: #93c5fd;
+  font-weight: 600;
+}
+
+[data-theme="light"] .send-failure button:first-of-type {
+  color: #1d4ed8;
+}
+
 .message-card.msg-sending .msg-bubble {
   opacity: 0.88;
 }

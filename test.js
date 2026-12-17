@@ -280,6 +280,8 @@ async function runAllTests() {
       new Promise((res) => clientC.on('open', res))
     ]);
 
+    const unseen = await db.run('INSERT INTO messages (user_id, recipient_id, username, content, status) VALUES (?, ?, ?, ?, ?)',
+      [userA.id, userB.id, unameA, 'Unseen', 'sent']);
     // Authenticate all sockets via in-band messages
     const pAuthA = waitForMessage(clientA, (d) => d.type === 'auth_success');
     const pAuthB = waitForMessage(clientB, (d) => d.type === 'auth_success');
@@ -324,10 +326,21 @@ async function runAllTests() {
     const deliveredMsg = await db.get('SELECT status FROM messages WHERE id = ?', [bReceivedMsg.id]);
     assert.strictEqual(deliveredMsg.status, 'delivered', 'Message status must transition to delivered in DB following legitimate recipient ACK');
 
+    const readAck = waitForMessage(clientA, d => d.type === 'msg_status_update' && d.status === 'read');
+    clientB.send(JSON.stringify({ type: 'client_ack_read', message_ids: [bReceivedMsg.id] }));
+    assert.deepStrictEqual((await readAck).message_ids, [bReceivedMsg.id]);
+    clientB.send(JSON.stringify({ type: 'client_ack_delivered', message_ids: [bReceivedMsg.id] }));
+    clientC.send(JSON.stringify({ type: 'client_ack_read', message_ids: [unseen.id] }));
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.strictEqual((await db.get('SELECT status FROM messages WHERE id = ?', [bReceivedMsg.id])).status, 'read');
+    assert.strictEqual((await db.get('SELECT status FROM messages WHERE id = ?', [unseen.id])).status, 'sent',
+      'Login, other message receipts and third parties must leave unseen messages alone');
+
     // Case 2: User A attempts to send DM to unauthorized non-contact User C -> Production server rejects live
     const pErrorA = waitForMessage(clientA, (d) => d.type === 'error');
-    clientA.send(JSON.stringify({ type: 'chat_message', recipient_id: userC.id, content: 'Unauthorized DM to Charlie' }));
+    clientA.send(JSON.stringify({ type: 'chat_message', client_temp_id: 'retry_one', recipient_id: userC.id, content: 'Unauthorized DM to Charlie' }));
     const aReceivedError = await pErrorA;
+    assert.strictEqual(aReceivedError.client_temp_id, 'retry_one');
     assert.ok(aReceivedError.message.includes('contact authorization'), 'Error message must specify contact authorization requirement');
 
     // Case 3: Live Session Revocation via actual HTTP DELETE /api/sessions/:sessionId endpoint
@@ -478,6 +491,8 @@ async function runAllTests() {
     console.log('Test 16: WebSocket In-Flight Pipeline Race Condition Verification');
     const wsUrl = `ws://127.0.0.1:${hmacPort}`;
     const raceWs = new WebSocket(wsUrl);
+    const raceMessage = await db.run('INSERT INTO messages (user_id, recipient_id, username, content, status) VALUES (?, ?, ?, ?, ?)',
+      [userB.id, userA.id, 'bob', 'Pending during authentication', 'sent']);
 
     let raceAuthSuccessReceived = false;
     let raceAuthErrorReceived = false;
@@ -491,7 +506,7 @@ async function runAllTests() {
         // Synchronously pipeline auth frame followed immediately by an in-flight frame
         raceWs.send(JSON.stringify({ type: 'auth', token: tokenA }));
         // This frame arrives while verifyUserSession is awaiting SQLite
-        raceWs.send(JSON.stringify({ type: 'client_ack_read', sender_id: userB.id }));
+        raceWs.send(JSON.stringify({ type: 'client_ack_read', message_ids: [raceMessage.id] }));
       });
 
       raceWs.on('message', (msgBuf) => {
@@ -518,6 +533,7 @@ async function runAllTests() {
     });
 
     assert.strictEqual(raceAuthSuccessReceived, true, 'WebSocket must receive auth_success despite pipelined in-flight frames');
+    assert.strictEqual((await db.get('SELECT status FROM messages WHERE id = ?', [raceMessage.id])).status, 'read');
     assert.strictEqual(raceAuthErrorReceived, false, 'WebSocket must NEVER receive auth_error during in-flight auth pipelining');
     console.log('✅ Passed Test 16 (WebSocket In-Flight Pipeline Race Condition & Immunity Verified)\n');
 

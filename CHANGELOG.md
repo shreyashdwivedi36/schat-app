@@ -2,9 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
-## Unreleased
+## [v2.2.0] - 2026-12-17
 
 - Start each theme wipe at the tap or button. Dark mode sweeps down-left and light mode sweeps up-right.
+
+- Restore text drafts per conversation on this device and clear them on sign-out.
+- Retry or discard individual failed sends during the current session.
+- Confirm delivery by message ID and mark visible messages read only in a focused conversation.
 
 ## [v2.1.1] - 2026-12-17
 

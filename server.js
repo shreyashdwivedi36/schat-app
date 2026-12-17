@@ -539,13 +539,13 @@ app.get('/api/messages', authMiddleware, async (req, res) => {
 
     if (recipientId) {
       const messages = await db.all(
-        `SELECT id, user_id, recipient_id, channel, username, avatar, content, is_blurred, is_edited, is_pinned, reactions, expires_at, status, reply_to_id, reply_to_user, reply_to_text, created_at FROM messages WHERE ((user_id = ? AND recipient_id = ?) OR (user_id = ? AND recipient_id = ?)) AND (expires_at IS NULL OR expires_at > ${db.expiryClock}) ORDER BY id DESC LIMIT 100`,
+        `SELECT id, user_id, recipient_id, channel, username, avatar, content, is_blurred, is_edited, is_pinned, reactions, expires_at, status, client_temp_id, reply_to_id, reply_to_user, reply_to_text, created_at FROM messages WHERE ((user_id = ? AND recipient_id = ?) OR (user_id = ? AND recipient_id = ?)) AND (expires_at IS NULL OR expires_at > ${db.expiryClock}) ORDER BY id DESC LIMIT 100`,
         [req.user.id, recipientId, recipientId, req.user.id]
       );
       return res.json({ messages: (messages || []).reverse() });
     } else {
       const messages = await db.all(
-        `SELECT id, user_id, recipient_id, channel, username, avatar, content, is_blurred, is_edited, is_pinned, reactions, expires_at, status, reply_to_id, reply_to_user, reply_to_text, created_at FROM messages WHERE recipient_id IS NULL AND (expires_at IS NULL OR expires_at > ${db.expiryClock}) ORDER BY id DESC LIMIT 100`
+        `SELECT id, user_id, recipient_id, channel, username, avatar, content, is_blurred, is_edited, is_pinned, reactions, expires_at, status, client_temp_id, reply_to_id, reply_to_user, reply_to_text, created_at FROM messages WHERE recipient_id IS NULL AND (expires_at IS NULL OR expires_at > ${db.expiryClock}) ORDER BY id DESC LIMIT 100`
       );
       return res.json({ messages: (messages || []).reverse() });
     }
@@ -674,8 +674,8 @@ app.post('/api/messages/mark-delivered', async (req, res) => {
     }
 
     if (msg.status === 'sent') {
-      await db.run('UPDATE messages SET status = ? WHERE id = ?', ['delivered', message_id]);
-      sendToUser(msg.user_id, { type: 'msg_status_update', message_ids: [message_id], status: 'delivered', recipient_id: msg.recipient_id });
+      const change = await db.run("UPDATE messages SET status = 'delivered' WHERE id = ? AND status = 'sent'", [message_id]);
+      if (change.changes) sendToUser(msg.user_id, { type: 'msg_status_update', message_ids: [message_id], status: 'delivered', recipient_id: msg.recipient_id });
     }
 
     res.json({ success: true });
@@ -1434,13 +1434,6 @@ wss.on('connection', async (ws, req) => {
         onlineUsers: getOnlineUsersList()
       });
       
-      // Mark pending messages as delivered and notify only relevant senders
-      const pendingSenders = await db.all('SELECT DISTINCT user_id FROM messages WHERE recipient_id = ? AND status = ?', [currentUser.id, 'sent']);
-      await db.run('UPDATE messages SET status = ? WHERE recipient_id = ? AND status = ?', ['delivered', currentUser.id, 'sent']);
-      (pendingSenders || []).forEach(s => {
-        sendToUser(s.user_id, { type: 'msg_status_update', recipient_id: currentUser.id, status: 'delivered' });
-      });
-
       // Drain any messages queued while in-flight authentication was pending
       while (pendingAuthQueue.length > 0) {
         const queuedData = pendingAuthQueue.shift();
@@ -1807,108 +1800,28 @@ wss.on('connection', async (ws, req) => {
             }
           }
         }
-      } else if (data.type === 'client_ack_delivered') {
-        // Deterministic Delivery ACK sent by recipient's device
-        const rawIds = Array.isArray(data.message_ids) ? data.message_ids : [data.message_id];
-        const messageIds = rawIds.map(id => parseInt(id, 10)).filter(id => !isNaN(id));
-        
-        if (messageIds.length > 0) {
-          try {
-            const placeholders = messageIds.map(() => '?').join(',');
-            const messages = await db.all(
-              `SELECT id, user_id FROM messages WHERE id IN (${placeholders}) AND recipient_id = ? AND status = 'sent'`,
-              [...messageIds, currentUser.id]
-            );
-
-            if (messages && messages.length > 0) {
-              const idsToUpdate = messages.map(m => m.id);
-              const updatePlaceholders = idsToUpdate.map(() => '?').join(',');
-              await db.run(
-                `UPDATE messages SET status = 'delivered' WHERE id IN (${updatePlaceholders})`,
-                idsToUpdate
-              );
-
-              // Group by sender and notify each sender directly
-              const sendersMap = {};
-              messages.forEach(m => {
-                sendersMap[m.user_id] = sendersMap[m.user_id] || [];
-                sendersMap[m.user_id].push(m.id);
-              });
-
-              Object.keys(sendersMap).forEach(senderId => {
-                sendToUser(parseInt(senderId, 10), {
-                  type: 'msg_status_update',
-                  status: 'delivered',
-                  message_ids: sendersMap[senderId],
-                  recipient_id: currentUser.id
-                });
-              });
-            }
-          } catch(e) {
-            console.error('Error handling client_ack_delivered:', e);
-          }
+      } else if (['client_ack_delivered', 'client_ack_read', 'mark_read'].includes(data.type)) {
+        // A socket login or sender ID alone cannot confirm receipt of any message.
+        const raw = Array.isArray(data.message_ids) ? data.message_ids : [data.message_id];
+        const ids = [...new Set(raw.map(Number).filter(id => Number.isSafeInteger(id) && id > 0))];
+        if (!ids.length || ids.length > 100) return;
+        const read = data.type !== 'client_ack_delivered';
+        const status = read ? 'read' : 'delivered';
+        const condition = read ? "status != 'read'" : "status = 'sent'";
+        const placeholders = ids.map(() => '?').join(',');
+        const where = `id IN (${placeholders}) AND recipient_id = ? AND ${condition}`;
+        const params = [...ids, currentUser.id];
+        const rows = await db.all(`SELECT id, user_id FROM messages WHERE ${where}`, params);
+        if (!rows.length) return;
+        // Repeat the status guard on write so late delivery cannot undo a read.
+        await db.run(`UPDATE messages SET status = '${status}' WHERE ${where}`, params);
+        const bySender = new Map();
+        for (const row of rows) {
+          if (!bySender.has(row.user_id)) bySender.set(row.user_id, []);
+          bySender.get(row.user_id).push(row.id);
         }
-      } else if (data.type === 'client_ack_read' || data.type === 'mark_read') {
-        // Deterministic Read ACK sent when recipient opens conversation tab
-        const senderId = (data.sender_id && !isNaN(data.sender_id)) ? parseInt(data.sender_id, 10) : null;
-        const rawIds = Array.isArray(data.message_ids) ? data.message_ids : (data.message_id ? [data.message_id] : []);
-        const messageIds = rawIds.map(id => parseInt(id, 10)).filter(id => !isNaN(id));
-
-        try {
-          if (senderId) {
-            const unreadMsgs = await db.all(
-              "SELECT id FROM messages WHERE user_id = ? AND recipient_id = ? AND status != 'read'",
-              [senderId, currentUser.id]
-            );
-
-            if (unreadMsgs && unreadMsgs.length > 0) {
-              const unreadIds = unreadMsgs.map(m => m.id);
-              await db.run(
-                "UPDATE messages SET status = 'read' WHERE user_id = ? AND recipient_id = ? AND status != 'read'",
-                [senderId, currentUser.id]
-              );
-
-              sendToUser(senderId, {
-                type: 'msg_status_update',
-                status: 'read',
-                message_ids: unreadIds,
-                sender_id: senderId,
-                recipient_id: currentUser.id
-              });
-            }
-          } else if (messageIds.length > 0) {
-            const placeholders = messageIds.map(() => '?').join(',');
-            const messages = await db.all(
-              `SELECT id, user_id FROM messages WHERE id IN (${placeholders}) AND recipient_id = ? AND status != 'read'`,
-              [...messageIds, currentUser.id]
-            );
-
-            if (messages && messages.length > 0) {
-              const idsToUpdate = messages.map(m => m.id);
-              const updatePlaceholders = idsToUpdate.map(() => '?').join(',');
-              await db.run(
-                `UPDATE messages SET status = 'read' WHERE id IN (${updatePlaceholders})`,
-                idsToUpdate
-              );
-
-              const sendersMap = {};
-              messages.forEach(m => {
-                sendersMap[m.user_id] = sendersMap[m.user_id] || [];
-                sendersMap[m.user_id].push(m.id);
-              });
-
-              Object.keys(sendersMap).forEach(sId => {
-                sendToUser(parseInt(sId, 10), {
-                  type: 'msg_status_update',
-                  status: 'read',
-                  message_ids: sendersMap[sId],
-                  recipient_id: currentUser.id
-                });
-              });
-            }
-          }
-        } catch (e) {
-          console.error('Error handling client_ack_read:', e);
+        for (const [sender, message_ids] of bySender) {
+          sendToUser(sender, { type: 'msg_status_update', status, message_ids, recipient_id: currentUser.id });
         }
       } else if (data.type === 'delete_message') {
         const messageId = parseInt(data.messageId, 10);

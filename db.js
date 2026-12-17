@@ -452,7 +452,15 @@ if (process.env.TURSO_DATABASE_URL) {
         }
 
         let changes = 0;
-        if (sql.includes('WHERE id IN')) {
+        if (sql.includes('WHERE id IN') && sql.includes('AND recipient_id = ?')) {
+          const ids = new Set(params.slice(0, -1).map(Number));
+          for (const m of data.messages) {
+            if (!ids.has(Number(m.id)) || Number(m.recipient_id) !== Number(params.at(-1))) continue;
+            if (m.status === 'read' || m.status === status) continue;
+            m.status = status;
+            changes++;
+          }
+        } else if (sql.includes('WHERE id IN')) {
           const ids = (params || []).map(Number);
           data.messages.forEach(m => {
             if (ids.includes(Number(m.id))) {
@@ -479,7 +487,7 @@ if (process.env.TURSO_DATABASE_URL) {
         } else if (sql.includes('WHERE id = ?')) {
           const id = Number(params[params.length - 1]);
           const msg = data.messages.find(m => Number(m.id) === id);
-          if (msg) {
+          if (msg && (!sql.includes("AND status = 'sent'") || msg.status === 'sent')) {
             msg.status = status;
             changes++;
           }
@@ -750,8 +758,11 @@ if (process.env.TURSO_DATABASE_URL) {
         let validMsgs = data.messages.filter(m => !m.expires_at || m.expires_at > nowIso);
         if (sql.includes('WHERE id IN')) {
           const recipientId = sql.includes('recipient_id = ?') ? Number(params[params.length - 1]) : null;
-          const ids = params.map(Number);
-          return validMsgs.filter(m => ids.includes(Number(m.id)) && (!recipientId || Number(m.recipient_id) === recipientId));
+          const ids = (recipientId ? params.slice(0, -1) : params).map(Number);
+          return validMsgs.filter(m => ids.includes(Number(m.id))
+            && (!recipientId || Number(m.recipient_id) === recipientId)
+            && (!sql.includes("status = 'sent'") || m.status === 'sent')
+            && (!sql.includes("status != 'read'") || m.status !== 'read'));
         }
         if (sql.includes('SELECT DISTINCT user_id FROM messages WHERE recipient_id = ?')) {
           const recipientId = Number(params[0]);
