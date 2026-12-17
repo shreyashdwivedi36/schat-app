@@ -1810,7 +1810,7 @@ body {
   transform: scale(1.1);
 }
 
-.message-input-form input {
+.message-input-form #messageInput {
   flex: 1;
   background: none;
   border: none;
@@ -8566,7 +8566,7 @@ html:not([data-theme-wipe])::view-transition-new(root) {
   box-shadow: 0 0 0 2px var(--primary-glow), var(--neu-shadow-card) !important;
 }
 
-.message-input-form input {
+.message-input-form #messageInput {
   min-width: 0 !important;
 }
 
@@ -8602,3 +8602,107 @@ html:not([data-theme-wipe])::view-transition-new(root) {
 
 
 
+
+/* Conversation navigation and composer */
+#pillNavHub[hidden], #jumpLatest[hidden], #attachmentImage[hidden] { display: none; }
+#messageInput {
+  resize: none;
+  line-height: 22px;
+  min-height: 38px;
+  max-height: min(148px, 27dvh);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.message-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.messages-feed:has(.message-card) .chat-intro-watermark { display: none; }
+body #viewChat #messagesFeed {
+  padding-block: 18px !important;
+  scroll-behavior: auto;
+  overflow-anchor: none;
+}
+#messagesFeed > * { flex: none; }
+#messagesFeed .message-card { content-visibility: visible; }
+#messagesFeed .message-card:last-child { margin-bottom: 0 !important; }
+#jumpLatest {
+  position: absolute;
+  right: 16px;
+  bottom: calc(100% + 8px);
+  background: var(--msg-incoming-bg);
+  color: var(--text-main);
+  border: 1px solid var(--panel-border);
+  padding: 10px 14px;
+  border-radius: 24px;
+  box-shadow: var(--neu-shadow-card);
+  cursor: pointer;
+}
+.empty-contacts-prompt {
+  list-style: none;
+  text-align: center;
+  padding: 32px 14px;
+  font-size: .94rem;
+}
+.empty-contacts-prompt p, #attachmentRecipient, #attachmentSize {
+  color: var(--text-muted);
+  font-size: .84rem;
+  line-height: 1.5;
+  margin: 6px 0 16px;
+}
+.settings-group-title {
+  font-size: .87rem;
+  color: var(--text-main);
+  margin: 12px 0 4px;
+}
+button.settings-option-item { width: 100%; font: inherit; color: inherit; }
+:where(button, a, [role="button"]):focus-visible {
+  outline: 2px solid var(--primary-accent) !important;
+  outline-offset: 2px;
+}
+#attachmentPreview {
+  margin: auto;
+  background: var(--msg-incoming-bg);
+  color: var(--text-main);
+  border: 1px solid var(--panel-border);
+  border-radius: 20px;
+  padding: 22px;
+  width: min(400px, calc(100vw - 32px));
+  max-height: 90dvh;
+  overflow: auto;
+}
+#attachmentPreview::backdrop { background: rgb(0 0 0 / 60%); }
+#attachmentTitle { font-size: 1.1rem; }
+#attachmentImage {
+  display: block;
+  max-height: 40dvh;
+  width: 100%;
+  object-fit: contain;
+  border-radius: 12px;
+  margin-bottom: 14px;
+}
+#attachmentName, #attachmentSize { display: block; overflow-wrap: anywhere; }
+.attachment-actions { display: flex; gap: 10px; justify-content: flex-end; }
+.attachment-actions button, .empty-contacts-prompt button {
+  font: inherit;
+  font-weight: 600;
+  font-size: .86rem;
+  min-height: 44px;
+  padding: 8px 18px;
+  border-radius: 12px;
+  background: #2563eb;
+  border: 1px solid transparent;
+  color: white;
+  cursor: pointer;
+}
+.attachment-actions button[value="cancel"] {
+  background: transparent;
+  color: var(--text-main);
+  border-color: var(--panel-border);
+}
+@media (max-width: 859px) {
+  #bottomPillNav { width: min(380px, calc(100% - 24px)); }
+  #viewChats .chats-panel { min-height: 100%; padding-bottom: 8px; }
+  #viewChats .current-user-card { margin-top: auto; }
+  #viewChats .chats-list-wrap { flex-shrink: 0; }
+  #viewChats .online-user-item { min-height: 58px; }
+  .pill-nav-item { flex: 1; min-width: 0; }
+  .message-input-form #messageInput { font-size: 16px; }
+}

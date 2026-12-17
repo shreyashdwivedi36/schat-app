@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v2.3.0] - 2026-12-17
+
+- Open Chats first on mobile with four navigation choices and a shortcut to find contacts.
+- Compose multiline messages and preview images or documents before sending.
+- Keep your place when new messages arrive and jump to the latest message on demand.
+- Group preferences and policies, improve keyboard navigation, and display UTC history in local time.
+
 ## [v2.2.0] - 2026-12-17
 
 - Start each theme wipe at the tap or button. Dark mode sweeps down-left and light mode sweeps up-right.

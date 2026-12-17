@@ -470,7 +470,7 @@ const startSChat = () => {
       e.preventDefault();
       if (filterInput) filterInput.focus();
     }
-    if (e.key === 'Escape') {
+    if (e.key === 'Escape' && !document.querySelector('dialog[open]')) {
       handleUniversalEscape();
     }
   });
@@ -1272,9 +1272,14 @@ const startSChat = () => {
   };
 
   profileTabBtns.forEach(btn => {
+    btn.setAttribute('aria-controls', profileTabPanels[btn.dataset.tab].id);
+    btn.setAttribute('aria-pressed', String(btn.classList.contains('active')));
     btn.addEventListener('click', () => {
       const targetTab = btn.dataset.tab;
-      profileTabBtns.forEach(b => b.classList.remove('active'));
+      profileTabBtns.forEach(b => {
+        b.classList.remove('active');
+        b.setAttribute('aria-pressed', String(btn === b));
+      });
       btn.classList.add('active');
 
       Object.keys(profileTabPanels).forEach(key => {
@@ -1356,6 +1361,12 @@ const startSChat = () => {
   window.openProfileModal = openProfileModal;
   window.closeProfileModal = closeProfileModal;
 
+  myProfileCard?.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      myProfileCard.click();
+    }
+  });
   if (myProfileCard) myProfileCard.addEventListener('click', (e) => {
     if (e.target.closest('#logoutBtn')) return;
     if (e.target.closest('#myAvatar')) {
@@ -2153,7 +2164,10 @@ const startSChat = () => {
   const setActivePillTab = (tabName, animated = true) => {
     if (!bottomPillNav) return;
     const items = bottomPillNav.querySelectorAll('.pill-nav-item');
-    items.forEach(item => item.classList.remove('active'));
+    items.forEach(item => {
+      item.classList.remove('active');
+      item.removeAttribute('aria-current');
+    });
 
     let targetBtn = pillNavHub;
     if (tabName === 'global') targetBtn = pillNavGlobal;
@@ -2163,6 +2177,7 @@ const startSChat = () => {
 
     if (targetBtn) {
       targetBtn.classList.add('active');
+      targetBtn.setAttribute('aria-current', 'page');
       requestAnimationFrame(() => updatePillIndicator(targetBtn, animated));
     }
   };
@@ -2174,6 +2189,7 @@ const startSChat = () => {
 
   let lastRenderedAppView = 'hub';
   const showAppView = (viewName, data = null) => {
+    if (viewName === 'hub' && window.innerWidth < 860) viewName = 'chats';
     const views = {
       hub: document.getElementById('viewHub'),
       chats: document.getElementById('viewChats'),
@@ -2458,7 +2474,7 @@ const startSChat = () => {
       if (window.innerWidth < 860) {
         bottomPillNav.classList.add('keyboard-tucked');
         const chatFooter = document.querySelector('.chat-footer');
-        if (chatFooter) chatFooter.style.paddingBottom = '10px';
+        if (chatFooter) chatFooter.style.setProperty('padding-bottom', '10px', 'important');
       }
     });
     messageInput.addEventListener('blur', () => {
@@ -2496,6 +2512,18 @@ const startSChat = () => {
       }
     } catch { /* Storage may be unavailable. */ }
   };
+  const fitComposer = () => {
+    messageInput.style.height = 'auto';
+    messageInput.style.height = messageInput.scrollHeight + 'px';
+  };
+  messageInput.addEventListener('input', fitComposer);
+  window.addEventListener('resize', fitComposer);
+  messageInput.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229 || event.shiftKey) return;
+    if (window.matchMedia('(pointer: coarse)').matches && !event.ctrlKey && !event.metaKey) return;
+    event.preventDefault();
+    messageForm.requestSubmit();
+  });
   messageInput.addEventListener('input', saveDraft);
 
   const switchChatTab = (recipient) => {
@@ -2504,6 +2532,8 @@ const startSChat = () => {
     if (currentUser && recipient !== 'empty') {
       try { messageInput.value = localStorage.getItem(draftKey()) || ''; } catch {}
     }
+    jumpLatest.hidden = true;
+    requestAnimationFrame(fitComposer);
     setReplyState(null);
     hideElement(typingBanner);
     closeSidebar();
@@ -2708,7 +2738,7 @@ const startSChat = () => {
     chatView.classList.remove('hidden');
 
     if (typeof showAppView === 'function') {
-      showAppView(window.innerWidth >= 860 ? 'global' : 'hub');
+      showAppView(window.innerWidth >= 860 ? 'global' : 'chats');
     }
 
     try {
@@ -2719,7 +2749,7 @@ const startSChat = () => {
 
     requestNotificationPermission();
     await loadAllUsers();
-    await loadMessageHistory();
+    // switchChatTab already requests history when a conversation opens.
     connectWebSocket();
     subscribeToPushNotifications();
   };
@@ -2788,6 +2818,7 @@ const startSChat = () => {
         ? '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>'
         : '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>';
 
+      jumpLatest.hidden = true;
       messagesFeed.innerHTML = `
         <div class="chat-intro-watermark">
           <div class="intro-icon-ring">${introIcon}</div>
@@ -2802,7 +2833,7 @@ const startSChat = () => {
           if (Number(msg.user_id) === Number(currentUser.id)) confirmSend(msg.client_temp_id);
           renderMessage(msg, { animateEnter: false });
         });
-        scrollToBottom();
+        scrollToBottom(true);
 
         // Verify if any message in loaded history is actively pinned
         const activePinned = data.messages.find(m => m.is_pinned === 1);
@@ -3021,7 +3052,7 @@ const startSChat = () => {
             isCurrentTab = (msgSender === myId && msgTarget === activeId) || (msgSender === activeId && msgTarget === myId);
           }
 
-          if (isCurrentTab) {
+          if (isCurrentTab && document.querySelector('#viewChat.active')) {
             liveDuringHistory?.set(data.id, data);
             let existingOptimistic = null;
             if (data.client_temp_id && Number(data.user_id) === Number(currentUser.id)) {
@@ -3038,8 +3069,10 @@ const startSChat = () => {
                 attachMessageExpiryTimer(existingOptimistic, data.id, data.expires_at);
               }
             } else {
+              const follow = isNearLatest() || Number(data.user_id) === Number(currentUser.id);
               renderMessage(data);
-              scrollToBottom();
+              if (follow) scrollToBottom();
+              else jumpLatest.hidden = false;
             }
             scheduleReceipts();
             if (autoTranslateEnabled && Number(data.user_id) !== Number(currentUser.id)) {
@@ -3056,7 +3089,7 @@ const startSChat = () => {
               updateUnreadBadgesUI();
               showDesktopNotification(data.username, data.content);
             }
-          } else if (!data.recipient_id && !isCurrentTab) {
+          } else if (!data.recipient_id && Number(data.user_id) !== Number(currentUser.id)) {
             if (myMutedChats && !myMutedChats.includes('global') && !myMutedChats.includes(data.user_id.toString())) {
               unreadCounts['global'] = (unreadCounts['global'] || 0) + 1;
               updateUnreadBadgesUI();
@@ -3860,6 +3893,7 @@ const startSChat = () => {
   }
 
 
+  const messageClock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
   const renderMessage = (msg, { animateEnter = true } = {}) => {
     const msgUniqueId = msg.id || `temp_${Date.now()}_${Math.floor(Math.random() * 100000)}`;
 
@@ -3867,7 +3901,10 @@ const startSChat = () => {
       return;
     }
 
-    const msgDateObj = new Date(msg.created_at || Date.now());
+    // SQLite CURRENT_TIMESTAMP is UTC but lacks the ISO timezone suffix.
+    const timestamp = msg.created_at;
+    const msgDateObj = new Date(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(timestamp)
+      ? timestamp.replace(' ', 'T') + 'Z' : timestamp || Date.now());
     const msgDateStr = msgDateObj.toDateString();
     
     if (msgDateStr !== lastRenderedDate) {
@@ -3896,10 +3933,7 @@ const startSChat = () => {
     msgCard.dataset.isPinned = msg.is_pinned ? '1' : '0';
     msgCard._msgData = msg;
 
-    const timeFormatted = new Date(msg.created_at || Date.now()).toLocaleTimeString([], {
-      hour: '2-digit',
-      minute: '2-digit'
-    });
+    const timeFormatted = Number.isNaN(msgDateObj.getTime()) ? '' : messageClock.format(msgDateObj);
 
     const optionsTriggerHtml = `<button class="msg-options-trigger-btn" title="Message Options" aria-label="Message options">⋮</button>`;
 
@@ -3988,7 +4022,7 @@ const startSChat = () => {
         </div>
       `;
     } else {
-      contentHtml = escapeHtml(msg.content || '');
+      contentHtml = '<span class="message-text">' + escapeHtml(msg.content || '') + '</span>';
     }
 
     msgCard.innerHTML = `
@@ -4264,13 +4298,34 @@ const startSChat = () => {
 
 
 
-  const scrollToBottom = () => {
-    requestAnimationFrame(() => {
-      if (messagesFeed) {
-        messagesFeed.scrollTop = messagesFeed.scrollHeight;
-      }
+  const jumpLatest = document.getElementById('jumpLatest');
+  const isNearLatest = () => messagesFeed.scrollHeight - messagesFeed.clientHeight - messagesFeed.scrollTop < 80;
+  const scrollToBottom = (instant = false) => {
+    const scroll = () => messagesFeed.scrollTo({
+      top: messagesFeed.scrollHeight,
+      behavior: instant || MotionFX.prefersReduced() ? 'instant' : 'smooth'
     });
+    if (instant) scroll();
+    requestAnimationFrame(scroll);
   };
+  jumpLatest.addEventListener('click', () => scrollToBottom(true));
+  messagesFeed.addEventListener('scroll', () => { jumpLatest.hidden = isNearLatest(); }, { passive: true });
+
+  // Keep growing inputs, replies and the mobile navigation outside the feed.
+  const footer = messageForm.closest('.chat-footer');
+  const header = document.querySelector('#viewChat .chat-header');
+  const fitFeed = () => {
+    if (!footer.offsetHeight) return;
+    const follow = isNearLatest();
+    messagesFeed.style.top = header.offsetHeight + 'px';
+    messagesFeed.style.bottom = footer.offsetHeight + 'px';
+    if (follow) scrollToBottom(true);
+    else jumpLatest.hidden = false;
+    scheduleReceipts();
+  };
+  const chatLayout = new ResizeObserver(fitFeed);
+  chatLayout.observe(header);
+  chatLayout.observe(footer);
 
   const updateOnlineUsers = (users = []) => {
     const searchTerm = filterInput ? filterInput.value : '';
@@ -4299,19 +4354,31 @@ const startSChat = () => {
         onlineUsersList.innerHTML = `<li class="online-user-item disabled"><span class="u-name">No contacts found</span></li>`;
       } else {
         onlineUsersList.innerHTML = `
-          <li class="online-user-item empty-contacts-prompt" style="cursor: pointer; justify-content: center; text-align: center; padding: 14px 10px;" onclick="document.getElementById('addContactBtn')?.click()">
-            <div style="font-size: 0.78rem; color: var(--primary-accent); font-weight: 600;">+ Find & Add Contacts</div>
+          <li class="empty-contacts-prompt">
+            <strong>Start a conversation</strong>
+            <p>Find a friend by username to send a chat request.</p>
+            <button type="button">Find contacts</button>
           </li>
         `;
+        onlineUsersList.querySelector('button').onclick = () => showAppView('requests');
       }
       return;
     }
 
+    const fragment = document.createDocumentFragment();
     displayUsers.forEach(u => {
       const isOnline = onlineUserIds.has(Number(u.id));
       const li = document.createElement('li');
       li.className = `online-user-item ${activeRecipient && Number(activeRecipient.id) === Number(u.id) ? 'active' : ''}`;
       li.dataset.userId = u.id;
+      li.tabIndex = 0;
+      li.setAttribute('role', 'button');
+      li.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          li.click();
+        }
+      });
 
       const unreadCount = unreadCounts[u.id] || 0;
       const unreadBadgeHtml = unreadCount > 0 ? `<span class="unread-badge">${unreadCount}</span>` : '';
@@ -4342,8 +4409,9 @@ const startSChat = () => {
       li.addEventListener('touchend', () => clearTimeout(userLongPressTimer));
       li.addEventListener('touchmove', () => clearTimeout(userLongPressTimer));
 
-      onlineUsersList.appendChild(li);
+      fragment.appendChild(li);
     });
+    onlineUsersList.appendChild(fragment);
   };
 
   
@@ -5175,6 +5243,30 @@ const startSChat = () => {
     }
 
 
+    const preview = document.getElementById('attachmentPreview');
+    const confirmAttachment = async (file, isImage) => {
+      const recipient = activeRecipient;
+      const image = document.getElementById('attachmentImage');
+      document.getElementById('attachmentRecipient').textContent = 'To @' + recipient.username;
+      document.getElementById('attachmentName').textContent = file.name;
+      document.getElementById('attachmentSize').textContent = file.size >= 1048576
+        ? (file.size / 1048576).toFixed(1) + ' MB' : Math.ceil(file.size / 1024) + ' KB';
+      image.hidden = !isImage;
+      const url = isImage ? URL.createObjectURL(file) : null;
+      if (url) image.src = url;
+      preview.returnValue = 'cancel';
+      try {
+        preview.showModal();
+        await new Promise(resolve => preview.addEventListener('close', resolve, { once: true }));
+        return preview.returnValue === 'send' && recipient === activeRecipient && !!authToken;
+      } finally {
+        if (url) URL.revokeObjectURL(url);
+        image.removeAttribute('src');
+        attachBtn.focus({ preventScroll: true });
+      }
+    };
+    preview.addEventListener('keydown', event => event.stopPropagation());
+
     docUploadInput.addEventListener('change', async (e) => {
       const sendAttachment = captureAttachment();
       if (!sendAttachment) return;
@@ -5187,6 +5279,8 @@ const startSChat = () => {
         return;
       }
       
+      docUploadInput.value = '';
+      if (!await confirmAttachment(file, false)) return;
       attachBtn.classList.add('uploading-indicator');
       const tempId = `temp_upload_${Date.now()}`;
       const tempMsg = {
@@ -5245,6 +5339,8 @@ const startSChat = () => {
         return;
       }
       
+      imageUploadInput.value = '';
+      if (!await confirmAttachment(file, true)) return;
       attachBtn.classList.add('uploading-indicator');
       const fileUrlLocal = URL.createObjectURL(file);
       const tempId = `temp_upload_${Date.now()}`;
@@ -5295,6 +5391,7 @@ if (fileUrl) {
         showAlert('Error processing image', 'error');
       } finally {
         attachBtn.classList.remove('uploading-indicator');
+        URL.revokeObjectURL(fileUrlLocal);
         imageUploadInput.value = '';
         if (typeof optimisticCard !== 'undefined' && optimisticCard) optimisticCard.remove();
       }
@@ -5408,6 +5505,7 @@ if (fileUrl) {
     queueSend(payload);
 
     messageInput.value = '';
+    fitComposer();
     saveDraft();
     setReplyState(null);
 hideElement(typingBanner);

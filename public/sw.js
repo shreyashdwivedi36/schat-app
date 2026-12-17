@@ -4,14 +4,14 @@
  * Copyright (c) 2026 Shreyash Dwivedi (@shreyashdwivedi36). All Rights Reserved.
  * ============================================================================
  */
-const CACHE_NAME = 'schat-v176-messaging';
+const CACHE_NAME = 'schat-v177-conversations';
 
 const PRECACHE_URLS = [
   '/',
   '/index.html',
   '/offline.html',
-  '/app.js?v=176',
-  '/style.css?v=176',
+  '/app.js?v=177',
+  '/style.css?v=177',
   '/motion-fx.js',
   '/logo.png',
   '/maskable-logo.png',
